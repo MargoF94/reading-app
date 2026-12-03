@@ -1,8 +1,9 @@
 <script lang="ts">
   import { inSeries, withoutSeries } from '../lib/series';
+  import { discardCover } from '../lib/covers';
   import { library, type NamedCollection } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import type { Author, Item, NamedRecord } from '../lib/types';
+  import type { Author, Item, NamedRecord, Series } from '../lib/types';
   import { normalize } from '../lib/util';
   import Icon from './Icon.svelte';
 
@@ -49,9 +50,12 @@
 
   async function remove(rec: NamedRecord) {
     const used = library.usageCount(collection, rec.id);
+    // A series' own pictures go with it.
+    const pictures = collection === 'series' ? ((rec as Series).images ?? []) : [];
+    const also = pictures.length ? ` Its ${pictures.length === 1 ? 'picture' : `${pictures.length} pictures`} will be deleted too.` : '';
     const msg = used
-      ? `“${rec.name}” is used by ${used} item(s). Remove it from them and delete?`
-      : `Delete “${rec.name}”?`;
+      ? `“${rec.name}” is used by ${used} item(s). Remove it from them and delete?${also}`
+      : `Delete “${rec.name}”?${also}`;
     if (!confirm(msg)) return;
     if (used) {
       const updated: Item[] = library.items
@@ -60,6 +64,7 @@
       await library.put('items', updated);
     }
     await library.remove(collection, [rec]);
+    for (const img of pictures) await discardCover(img.url);
   }
 
   function usesRecord(i: Item, id: string): boolean {

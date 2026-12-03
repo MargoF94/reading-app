@@ -236,6 +236,8 @@ export interface Author extends NamedRecord {
 export interface Series extends NamedRecord {
   totalCount?: number;
   notes?: string; // Markdown, like a book's notes
+  /** Pictures kept with the whole series: maps, family trees, character references… */
+  images?: ItemImage[];
 }
 
 export interface ListEntry {
