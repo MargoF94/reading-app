@@ -1,5 +1,6 @@
 <script lang="ts">
   import BrowseNav from '../components/BrowseNav.svelte';
+  import Bookshelf from '../components/Bookshelf.svelte';
   import Icon from '../components/Icon.svelte';
   import ItemCard from '../components/ItemCard.svelte';
   import { FORMATS, LANGUAGE_NAME, OTHER_EDITION_LABEL, STATUSES, STATUS_LABEL, TYPES } from '../lib/constants';
@@ -7,6 +8,7 @@
   import { lastFinishDate } from '../lib/reading';
   import { router } from '../lib/router.svelte';
   import { seriesOf } from '../lib/series';
+  import { shelfOrder } from '../lib/shelf';
   import { library } from '../lib/store.svelte';
   import type { Author, Item, Status } from '../lib/types';
   import { collator, normalize, plural } from '../lib/util';
@@ -22,18 +24,25 @@
   const wip = $derived(q.get('wip') === '1');
   const onKindle = $derived(q.get('kindle') ?? ''); // 'on' or 'not'
 
-  let view = $state<'grid' | 'list'>(readView());
+  type View = 'grid' | 'list' | 'shelf';
+  const VIEWS: { value: View; label: string; icon: string }[] = [
+    { value: 'grid', label: 'Covers', icon: 'grid' },
+    { value: 'list', label: 'List', icon: 'list' },
+    { value: 'shelf', label: 'Bookshelf', icon: 'shelf' },
+  ];
+  let view = $state<View>(readView());
   let showFilters = $state(false);
 
-  function readView(): 'grid' | 'list' {
+  function readView(): View {
     try {
-      return localStorage.getItem('library-view') === 'list' ? 'list' : 'grid';
+      const v = localStorage.getItem('library-view');
+      return v === 'list' || v === 'shelf' ? v : 'grid';
     } catch {
       return 'grid';
     }
   }
 
-  function setView(v: 'grid' | 'list') {
+  function setView(v: View) {
     view = v;
     try {
       localStorage.setItem('library-view', v);
@@ -99,6 +108,11 @@
     return list.sort(by[sort] ?? by.added);
   });
 
+  // On the bookshelf, books stand in author order (a series together) unless you chose a sort.
+  const shelfItems = $derived(
+    q.get('sort') ? results : [...results].sort(shelfOrder((i) => library.authorNames(i), (i) => library.name('series', i.seriesId ?? ''))),
+  );
+
   // One-tap shelves; counts follow the Books/Manga/Fics choice.
   const SHELVES = [
     { value: 'want-to-read', label: 'Want to Read', short: 'Want' },
@@ -150,12 +164,19 @@
     <Icon name="filter" size={18} /> Filters{activeFilters ? ` (${activeFilters})` : ''}
   </button>
   <div class="view" role="group" aria-label="View">
-    <button type="button" class="btn icon" class:on={view === 'grid'} aria-label="Grid view" aria-pressed={view === 'grid'} onclick={() => setView('grid')}>
-      <Icon name="grid" size={18} />
-    </button>
-    <button type="button" class="btn icon" class:on={view === 'list'} aria-label="List view" aria-pressed={view === 'list'} onclick={() => setView('list')}>
-      <Icon name="list" size={18} />
-    </button>
+    {#each VIEWS as v (v.value)}
+      <button
+        type="button"
+        class="btn icon"
+        class:on={view === v.value}
+        aria-label="{v.label} view"
+        title={v.label}
+        aria-pressed={view === v.value}
+        onclick={() => setView(v.value)}
+      >
+        <Icon name={v.icon} size={18} />
+      </button>
+    {/each}
   </div>
 </div>
 
@@ -205,6 +226,13 @@
       <select value={lang} onchange={(e) => router.setQuery({ lang: e.currentTarget.value || undefined })}>
         <option value="">Any</option>
         {#each languages as l (l)}<option value={l}>{LANGUAGE_NAME[l] ?? l}</option>{/each}
+      </select>
+    </label>
+    <!-- On phones the view buttons don't fit beside the search box. -->
+    <label class="field show-as">
+      <span>Show as</span>
+      <select value={view} onchange={(e) => setView(e.currentTarget.value as View)}>
+        {#each VIEWS as v (v.value)}<option value={v.value}>{v.label}</option>{/each}
       </select>
     </label>
     <label class="field">
@@ -260,6 +288,8 @@
       <p>No matches.</p>
     {/if}
   </div>
+{:else if view === 'shelf'}
+  <Bookshelf items={shelfItems} />
 {:else if view === 'grid'}
   <div class="grid">
     {#each results as item (item.id)}<ItemCard {item} />{/each}
@@ -314,6 +344,10 @@
   @media (min-width: 480px) {
     .view {
       display: flex;
+    }
+
+    .show-as {
+      display: none;
     }
   }
 

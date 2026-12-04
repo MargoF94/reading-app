@@ -27,7 +27,7 @@
   import { AO3_RATINGS, CURRENCIES, FORMAT_LABEL, LANGUAGE_NAME, PURCHASE_SOURCES } from '../lib/constants';
   import { renderMarkdown } from '../lib/markdown';
   import { convert } from '../lib/fx';
-  import { imageColour, pageTint, styleOf, type PageTint } from '../lib/coverColour';
+  import { coverColour, pageTint, styleOf, type PageTint } from '../lib/coverColour';
   import { coverSrc } from '../lib/covers';
   import { activeReading, entryLabel, entryPercent, formatMinutes, latestEntry, unreadChapters } from '../lib/reading';
   import { router } from '../lib/router.svelte';
@@ -59,11 +59,9 @@
     tint = null;
     if (!url || !tintOn) return;
     let cancelled = false;
-    coverSrc(url)
-      .then((src) => (src ? imageColour(src) : null))
-      .then((c) => {
-        if (!cancelled && c) tint = pageTint(c);
-      });
+    coverColour(url, coverSrc).then((c) => {
+      if (!cancelled && c) tint = pageTint(c);
+    });
     return () => {
       cancelled = true;
     };

@@ -63,6 +63,89 @@ export function imageColour(src: string): Promise<Rgb | null> {
   return p;
 }
 
+// ---- a cover's colour, remembered on this device ----
+
+const STORE_KEY = 'reading-app:cover-colours';
+/** Days before trying again a cover whose colours couldn't be read. */
+const RETRY_DAYS = 30;
+type Stored = Rgb | number; // the colour, or the day it couldn't be read
+
+let stored: Record<string, Stored> | null = null;
+let saveTimer: ReturnType<typeof setTimeout> | undefined;
+const today = () => Math.floor(Date.now() / 86_400_000);
+
+function remembered(): Record<string, Stored> {
+  if (!stored) {
+    try {
+      stored = JSON.parse(localStorage.getItem(STORE_KEY) ?? '{}') ?? {};
+    } catch {
+      stored = {};
+    }
+  }
+  return stored!;
+}
+
+function remember(url: string, value: Stored) {
+  const all = remembered();
+  delete all[url]; // newest last
+  all[url] = value;
+  const keys = Object.keys(all);
+  for (const k of keys.slice(0, Math.max(0, keys.length - 3000))) delete all[k];
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => {
+    try {
+      localStorage.setItem(STORE_KEY, JSON.stringify(all));
+    } catch {
+      /* storage full or blocked: worked out again next time */
+    }
+  }, 1000);
+}
+
+/** The colour already worked out for a cover, if any (undefined: not yet; null: can't be read). */
+export function knownCoverColour(coverUrl: string): Rgb | null | undefined {
+  const v = remembered()[coverUrl];
+  if (Array.isArray(v)) return v;
+  if (typeof v === 'number' && today() - v < RETRY_DAYS) return null;
+  return undefined;
+}
+
+// A few covers at a time, so a big shelf doesn't hold up the page.
+let running = 0;
+const waiting: (() => void)[] = [];
+async function inTurn<T>(job: () => Promise<T>): Promise<T> {
+  if (running >= 4) await new Promise<void>((go) => waiting.push(go));
+  running++;
+  try {
+    return await job();
+  } finally {
+    running--;
+    waiting.shift()?.();
+  }
+}
+
+const pending = new Map<string, Promise<Rgb | null>>();
+
+/**
+ * The main colour of a cover (an uploaded one, or a picture on another website), remembered on
+ * this device. `src` gives a displayable address for the cover (lib/covers.ts coverSrc).
+ */
+export function coverColour(coverUrl: string, src: (coverUrl: string) => Promise<string | null>): Promise<Rgb | null> {
+  const known = knownCoverColour(coverUrl);
+  if (known !== undefined) return Promise.resolve(known);
+  let p = pending.get(coverUrl);
+  if (!p) {
+    p = inTurn(async () => {
+      const at = await src(coverUrl);
+      if (!at) return null; // not downloaded yet (offline): try again later
+      const c = await imageColour(at);
+      remember(coverUrl, c ?? today());
+      return c;
+    }).finally(() => pending.delete(coverUrl));
+    pending.set(coverUrl, p);
+  }
+  return p;
+}
+
 const linear = (v: number) => {
   const c = v / 255;
   return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
