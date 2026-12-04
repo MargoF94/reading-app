@@ -270,6 +270,16 @@ export interface WordPronunciation {
   accent?: string; // e.g. "US", "UK"
 }
 
+/** Where a word is in its reviews: it comes back after longer and longer gaps while you remember it. */
+export interface WordReview {
+  due: string; // YYYY-MM-DD it's shown again
+  interval: number; // days until then
+  ease: number; // how fast the gaps grow (2.5 to begin with)
+  reps: number; // times remembered in a row
+  lapses: number; // times forgotten after it had been remembered
+  last: string; // YYYY-MM-DD of the last review
+}
+
 /** A word the reader learned from a book or fic. */
 export interface VocabWord extends BaseRecord {
   itemId: string;
@@ -281,6 +291,8 @@ export interface VocabWord extends BaseRecord {
   sourceUrl?: string;
   pronunciations?: WordPronunciation[];
   note?: string; // e.g. the sentence it appeared in
+  /** Word review (flashcards); unset until it's first reviewed. */
+  review?: WordReview;
 }
 
 /** A passage saved from a book or fic. */

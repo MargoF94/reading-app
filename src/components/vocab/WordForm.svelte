@@ -140,6 +140,7 @@
         sourceUrl: manual ? undefined : fromDict ? result!.sourceUrl : editing?.sourceUrl,
         pronunciations: prons,
         note: note.trim() || undefined,
+        review: editing?.review, // where it is in Word review: kept when the word is edited
       };
       await library.saveWord(record);
       onsaved?.(record);

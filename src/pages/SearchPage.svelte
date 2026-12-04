@@ -201,6 +201,7 @@
     cursor: pointer;
     font: inherit;
     font-size: 0.85rem;
+    border: 1px solid transparent;
   }
 
   .chip.on {

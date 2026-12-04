@@ -3,11 +3,17 @@
   import AllQuotes from '../components/quotes/AllQuotes.svelte';
   import WordEntry from '../components/vocab/WordEntry.svelte';
   import WordForm from '../components/vocab/WordForm.svelte';
+  import WordReview from '../components/vocab/WordReview.svelte';
   import { LANGUAGE_NAME } from '../lib/constants';
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import type { VocabWord } from '../lib/types';
-  import { normalize, plural } from '../lib/util';
+  import { dueWords } from '../lib/review';
+  import { normalize, plural, today } from '../lib/util';
+
+  // Word review (flashcards) at /words/review.
+  const reviewing = $derived(router.route.segments[1] === 'review');
+  const dueCount = $derived(dueWords(library.vocabulary, today()).length);
 
   // Two tabs: every learned word (order added by default; A–Z on request), and every saved quote.
   const tab = $derived(router.route.query.get('tab') === 'quotes' ? 'quotes' : 'words');
@@ -58,9 +64,19 @@
   }
 </script>
 
+{#if reviewing}
+  <WordReview />
+{:else}
 <div class="row head">
   <h1>{tab === 'quotes' ? 'Quotes' : 'Vocabulary'}</h1>
-  <span class="small muted">{tab === 'quotes' ? plural(library.quotes.length, 'quote') : plural(library.vocabulary.length, 'word')}</span>
+  <span class="row head-end">
+    <span class="small muted">{tab === 'quotes' ? plural(library.quotes.length, 'quote') : plural(library.vocabulary.length, 'word')}</span>
+    {#if tab === 'words' && library.vocabulary.length}
+      <a class="btn small review-btn" class:primary={dueCount > 0} href="#/words/review">
+        <Icon name="repeat" size={16} /> Review{dueCount ? ` · ${dueCount}` : ''}
+      </a>
+    {/if}
+  </span>
 </div>
 <div class="seg" role="tablist" aria-label="Show">
   {#each TABS as [t, label] (t)}
@@ -142,11 +158,21 @@
     </ol>
   {/if}
 {/if}
+{/if}
 
 <style>
   .head {
     justify-content: space-between;
     align-items: baseline;
+  }
+
+  .head-end {
+    gap: 0.75rem;
+    align-items: center;
+  }
+
+  .review-btn {
+    text-decoration: none;
   }
 
   .intro {
