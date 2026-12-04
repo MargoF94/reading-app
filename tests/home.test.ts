@@ -12,14 +12,14 @@ describe('Home layout', () => {
   it('keeps the saved order and hidden sections', () => {
     const saved = [...DEFAULT_HOME].reverse().map((s) => (s.id === 'goals' ? { ...s, hidden: true } : s));
     const l = homeLayout(saved);
-    expect(ids(l)).toBe('recent onhold waiting chapters review reading (goals) numbers upnext releases today pinned');
+    expect(ids(l)).toBe('recent onhold waiting chapters review nextseries reading (goals) numbers upnext releases today pinned');
     expect(isDefaultHome(l)).toBe(false);
   });
 
   it('adds sections it didn’t know about where they’d be by default, and drops unknown ones', () => {
-    // Saved before "Words to review" existed, with Pinned moved to the end and something unknown.
+    // Saved before "Next in your series" and "Words to review" existed, with Pinned moved to the end and something unknown.
     const saved = ['today', 'releases', 'upnext', 'numbers', 'goals', 'reading', 'future-thing', 'chapters', 'waiting', 'onhold', 'recent', 'pinned'].map((id) => ({ id }));
-    expect(ids(homeLayout(saved))).toBe('today releases upnext numbers goals reading review chapters waiting onhold recent pinned');
+    expect(ids(homeLayout(saved))).toBe('today releases upnext numbers goals reading nextseries review chapters waiting onhold recent pinned');
     // A section missing at the very start goes first.
     expect(homeLayout(DEFAULT_HOME.slice(1))[0].id).toBe('pinned');
     // Repeats count once.

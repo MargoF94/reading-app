@@ -10,6 +10,10 @@
   import TimerButton from '../components/TimerButton.svelte';
   import HomeCustomize from '../components/HomeCustomize.svelte';
   import { homeLayout } from '../lib/home';
+  import { nextInSeries, nextLabel, unitOf, type NextInSeries } from '../lib/nextInSeries';
+  import { saveDraft } from '../lib/drafts';
+  import { router } from '../lib/router.svelte';
+  import { toasts } from '../lib/toast.svelte';
   import { reviewWords } from '../lib/review';
   import { formatDuration, timeLeft } from '../lib/readingTime';
   import { percentOf, readableFile } from '../lib/reader';
@@ -70,6 +74,36 @@
   const booksThisYear = $derived(readThisYear.filter((r) => library.item(r.itemId)?.type === 'book').length);
   const mangaThisYear = $derived(readThisYear.filter((r) => library.item(r.itemId)?.type === 'manga').length);
   const ficsThisYear = $derived(readThisYear.filter((r) => library.item(r.itemId)?.type === 'fic').length);
+
+  // The book after the last one you finished, in each series you've been reading.
+  const nextUp = $derived(
+    nextInSeries(library.items, {
+      status: (id) => library.status(id),
+      finished: (id) => lastFinishDate(library.readings(id)),
+      total: (id) => library.data.series.find((s) => s.id === id && !s.deleted)?.totalCount,
+    }),
+  );
+  /** "Nov 28" this year, "Nov 28, 2025" before. */
+  const shortDate = (d: string) => formatDate(d).replace(`, ${year}`, '');
+
+  async function startNext(item: Item) {
+    await library.setStatus(item, 'currently-reading');
+    toasts.show(`Started “${item.title}”.`);
+  }
+
+  /** The Add page, filled in with the series, its number and author. */
+  function addNext(x: NextInSeries) {
+    const series = library.name('series', x.seriesId);
+    const draft = saveDraft({
+      type: x.type,
+      source: series,
+      series,
+      seriesNumber: x.number,
+      authors: x.after.item.authorIds.map((id) => library.name('authors', id)).filter(Boolean),
+      language: x.after.item.language,
+    });
+    router.go(`/add?draft=${draft}`);
+  }
 
   // Word review: shown once words you've reviewed before are due again.
   const wordsDue = $derived(reviewWords(library.vocabulary, today()));
@@ -181,6 +215,40 @@
                 <p><a href="#/library?status=currently-reading">See all {reading.length} books you’re reading</a></p>
               {/if}
             {/if}
+          </section>
+        {/if}
+      {:else if section.id === 'nextseries'}
+        {#if nextUp.length}
+          <section aria-labelledby="next-heading">
+            <h2 id="next-heading" class="count-head">Next in your series <span class="small muted">{nextUp.length}</span></h2>
+            <div class="next-row">
+              {#each nextUp as x (x.seriesId)}
+                <div class="card next-card">
+                  {#if x.item}
+                    <a class="next-cover" href="#/item/{x.item.id}" tabindex="-1" aria-hidden="true"><Cover item={x.item} width={64} /></a>
+                  {:else}
+                    <span class="next-cover ghost" aria-hidden="true">#{x.number}</span>
+                  {/if}
+                  <div class="next-info">
+                    <span class="next-series">{library.name('series', x.seriesId)}</span>
+                    {#if x.item}
+                      <a class="next-title" href="#/item/{x.item.id}">{nextLabel(x)}</a>
+                    {:else}
+                      <strong class="next-title">{nextLabel(x)}</strong>
+                    {/if}
+                    <span class="small muted">
+                      {x.item ? 'You' : 'Not in your library yet · you'} finished {unitOf(x.type)} {x.after.number}{x.after.date ? ` on ${shortDate(x.after.date)}` : ''}
+                    </span>
+                    {#if x.item}
+                      {@const next = x.item}
+                      <button type="button" class="btn small primary" onclick={() => startNext(next)}>Start reading</button>
+                    {:else}
+                      <button type="button" class="btn small" onclick={() => addNext(x)}>Add it</button>
+                    {/if}
+                  </div>
+                </div>
+              {/each}
+            </div>
           </section>
         {/if}
       {:else if section.id === 'review'}
@@ -347,6 +415,78 @@
     display: flex;
     align-items: center;
     gap: 0.4rem;
+  }
+
+  .count-head {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+  }
+
+  /* Next in your series: cards side by side, scrolling sideways when there are more. */
+  .next-row {
+    display: flex;
+    gap: 0.75rem;
+    overflow-x: auto;
+    padding-bottom: 0.3rem;
+    scroll-snap-type: x mandatory;
+  }
+
+  .next-card {
+    flex: 0 0 min(270px, 78%);
+    scroll-snap-align: start;
+    display: flex;
+    gap: 0.8rem;
+    padding: 0.8rem;
+  }
+
+  .next-cover {
+    width: 64px;
+    flex-shrink: 0;
+    text-decoration: none;
+  }
+
+  .ghost {
+    aspect-ratio: 2 / 3;
+    border: 2px dashed var(--border);
+    border-radius: 4px;
+    display: grid;
+    place-items: center;
+    align-self: flex-start;
+    color: var(--text-2);
+    font: 700 1.1rem var(--font-serif);
+  }
+
+  .next-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+  }
+
+  .next-series {
+    font-size: 0.78rem;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    color: var(--text-2);
+    overflow-wrap: anywhere;
+  }
+
+  .next-title {
+    font-weight: 600;
+    color: var(--text);
+    text-decoration: none;
+    overflow-wrap: anywhere;
+  }
+
+  .next-info .btn {
+    margin-top: auto;
+    align-self: flex-start;
+  }
+
+  .next-info .small {
+    margin-bottom: 0.5rem;
   }
 
   .words-due {

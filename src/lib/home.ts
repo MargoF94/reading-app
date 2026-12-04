@@ -9,6 +9,7 @@ export const HOME_SECTIONS = [
   { id: 'numbers', label: 'This year in numbers', about: 'Books, manga and fics read this year' },
   { id: 'goals', label: 'Goals', about: 'This year’s reading goals' },
   { id: 'reading', label: 'Currently reading', about: 'With progress and a button to carry on' },
+  { id: 'nextseries', label: 'Next in your series', about: 'The book after the last one you finished in a series' },
   { id: 'review', label: 'Words to review', about: 'When words you’ve reviewed before are due again' },
   { id: 'chapters', label: 'New chapters', about: 'Fics with chapters you haven’t read yet' },
   { id: 'waiting', label: 'Waiting for updates', about: 'Unfinished fics you’ve put on hold' },
