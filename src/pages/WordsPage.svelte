@@ -8,12 +8,12 @@
   import { router } from '../lib/router.svelte';
   import { library } from '../lib/store.svelte';
   import type { VocabWord } from '../lib/types';
-  import { dueWords } from '../lib/review';
+  import { reviewWords } from '../lib/review';
   import { normalize, plural, today } from '../lib/util';
 
   // Word review (flashcards) at /words/review.
   const reviewing = $derived(router.route.segments[1] === 'review');
-  const dueCount = $derived(dueWords(library.vocabulary, today()).length);
+  const dueCount = $derived(reviewWords(library.vocabulary, today()).length);
 
   // Two tabs: every learned word (order added by default; A–Z on request), and every saved quote.
   const tab = $derived(router.route.query.get('tab') === 'quotes' ? 'quotes' : 'words');

@@ -21,6 +21,16 @@ export function dueWords(words: VocabWord[], day: string): VocabWord[] {
   return [...seen, ...fresh];
 }
 
+/** New words brought into one review, at most; the rest wait for the next one. */
+export const NEW_PER_REVIEW = 20;
+
+/** One review's words: every word due to go over again, then up to NEW_PER_REVIEW new ones. */
+export function reviewWords(words: VocabWord[], day: string, newLimit = NEW_PER_REVIEW): VocabWord[] {
+  const due = dueWords(words, day);
+  const again = due.filter((w) => w.review);
+  return [...again, ...due.filter((w) => !w.review).slice(0, newLimit)];
+}
+
 /** Days until the word is shown again after this answer (0: later today). */
 export function nextInterval(r: WordReview | undefined, grade: Grade): number {
   const reps = r?.reps ?? 0;

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { LANGUAGE_NAME } from '../../lib/constants';
   import { pronounce } from '../../lib/dictionary';
-  import { answer, dueWords, intervalLabel, nextInterval, type Grade } from '../../lib/review';
+  import { answer, dueWords, intervalLabel, nextInterval, reviewWords, type Grade } from '../../lib/review';
   import { router } from '../../lib/router.svelte';
   import { library } from '../../lib/store.svelte';
   import { formatDate, plural, today } from '../../lib/util';
@@ -12,10 +12,15 @@
   // how it went. Words you didn't remember come round again before the end.
   const day = today();
   let lang = $state('');
+  const inLang = (l: string) => library.vocabulary.filter((w) => !l || w.language === l);
+  // Everything due; one review takes the ones to go over again and up to 20 new words.
   const due = $derived(dueWords(library.vocabulary, day));
   const languages = $derived([...new Set(due.map((w) => w.language ?? ''))].filter(Boolean));
-  const chosen = $derived(due.filter((w) => !lang || w.language === lang));
+  const chosen = $derived(reviewWords(inLang(lang), day));
   const fresh = $derived(chosen.filter((w) => !w.review).length);
+  /** New words left for the next review. */
+  const moreNew = $derived(dueWords(inLang(lang), day).filter((w) => !w.review).length - fresh);
+  const next = $derived(reviewWords(library.vocabulary, day).length);
   // When the next words come back, if none are due now.
   const nextDue = $derived(
     library.vocabulary
@@ -112,12 +117,13 @@
         <p class="muted small">
           {fresh ? `${fresh} new` : ''}{fresh && chosen.length - fresh ? ' · ' : ''}{chosen.length - fresh ? `${chosen.length - fresh} to go over again` : ''}
         </p>
+        {#if moreNew > 0}<p class="muted small">{plural(moreNew, 'more new word')} next time</p>{/if}
         {#if languages.length > 1}
           <div class="chips langs" role="group" aria-label="Language">
             <button type="button" class="chip" class:on={!lang} aria-pressed={!lang} onclick={() => (lang = '')}>All</button>
             {#each languages as l (l)}
               <button type="button" class="chip" class:on={lang === l} aria-pressed={lang === l} onclick={() => (lang = l)}>
-                {LANGUAGE_NAME[l] ?? l} · {due.filter((w) => w.language === l).length}
+                {LANGUAGE_NAME[l] ?? l} · {reviewWords(inLang(l), day).length}
               </button>
             {/each}
           </div>
@@ -168,8 +174,8 @@
       <p class="muted">
         {firstTime === finished ? 'You remembered every one the first time.' : `${firstTime} remembered the first time; ${plural(missed.length, 'word')} took another go.`}
       </p>
-      {#if due.length}
-        <button type="button" class="btn start" onclick={() => ((lang = ''), (queue = null))}>Review the others ({due.length})</button>
+      {#if next}
+        <button type="button" class="btn start" onclick={() => ((lang = ''), (queue = null))}>Review {plural(next, 'more word')}</button>
       {/if}
       <a class="btn primary start" href="#/words">Back to Words</a>
     </div>

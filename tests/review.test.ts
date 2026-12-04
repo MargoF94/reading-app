@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { answer, dueWords, intervalLabel, isDue, nextInterval } from '../src/lib/review';
+import { answer, dueWords, intervalLabel, isDue, nextInterval, reviewWords } from '../src/lib/review';
 import type { VocabWord } from '../src/lib/types';
 
 const word = (id: string, fields: Partial<VocabWord> = {}): VocabWord => ({
@@ -64,5 +64,16 @@ describe('word review', () => {
       'in 3 months',
       'in 1.1 years',
     ]);
+  });
+
+  it('brings in at most 20 new words a review, after the ones to go over again', () => {
+    const many = Array.from({ length: 30 }, (_, i) => word(`n${String(i).padStart(2, '0')}`, { createdAt: `2026-11-01T00:00:${String(i).padStart(2, '0')}.000Z` }));
+    const again = word('a', { review: { due: '2026-12-01', interval: 1, ease: 2.5, reps: 1, lapses: 0, last: '2026-11-30' } });
+    const later = word('b', { review: { due: '2026-12-09', interval: 9, ease: 2.5, reps: 3, lapses: 0, last: '2026-11-30' } });
+    const r = reviewWords([...many, again, later], '2026-12-02');
+    expect(r).toHaveLength(21);
+    expect(r[0].id).toBe('a');
+    expect(r.slice(1).map((w) => w.id)).toEqual(many.slice(0, 20).map((w) => w.id));
+    expect(reviewWords(many, '2026-12-02', 5)).toHaveLength(5);
   });
 });
