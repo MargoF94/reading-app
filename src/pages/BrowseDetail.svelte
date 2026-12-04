@@ -6,6 +6,7 @@
   import Pseudonyms from '../components/Pseudonyms.svelte';
   import SeriesNotes from '../components/SeriesNotes.svelte';
   import SeriesImages from '../components/images/SeriesImages.svelte';
+  import SeriesCharacters from '../components/characters/SeriesCharacters.svelte';
   import StarRating from '../components/StarRating.svelte';
   import { itemsFor, kindInfo, nameOf, recordOf, seriesRows, type BrowseKind } from '../lib/browse';
   import { STATUS_LABEL } from '../lib/constants';
@@ -138,6 +139,7 @@
       </li>
     {/each}
   </ol>
+  <SeriesCharacters {items} />
   {#if series}<div class="pictures"><SeriesImages {series} /></div>{/if}
 {:else}
   {#if kind === 'authors' && record}<Pseudonyms author={record as Author} />{/if}

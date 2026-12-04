@@ -225,6 +225,35 @@ export interface Character extends NamedRecord {
   note?: string;
   images?: ItemImage[];
   mainImageId?: string; // the picture used as the avatar (default: the first)
+  /** How this character is related to others. Each is kept on one of the two and shown on both pages. */
+  connections?: CharacterLink[];
+}
+
+/** What another character is to this one. 'other' uses the connection's own words. */
+export type LinkKind =
+  | 'sibling'
+  | 'parent'
+  | 'child'
+  | 'relative'
+  | 'partner'
+  | 'spouse'
+  | 'ex'
+  | 'friend'
+  | 'rival'
+  | 'enemy'
+  | 'mentor'
+  | 'student'
+  | 'colleague'
+  | 'other';
+
+/** A connection to another character: "Matthew is Rose's sibling" (kept on Rose). See lib/connections.ts. */
+export interface CharacterLink {
+  id: string; // this connection
+  to: string; // the other character
+  kind: LinkKind; // what they are to this character
+  label?: string; // kind 'other': what they are to this character, e.g. "bodyguard"
+  back?: string; // kind 'other': what this character is to them, when it's different, e.g. "charge"
+  note?: string;
 }
 
 export interface Author extends NamedRecord {

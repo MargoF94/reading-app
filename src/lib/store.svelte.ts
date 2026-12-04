@@ -6,6 +6,7 @@ import { discardCover } from './covers';
 import * as db from './db';
 import { emptyCollections, mergeCollections } from './merge';
 import { characterIndex } from './characters';
+import { withoutLinksTo } from './connections';
 import { pinnedItems, unpinsOn } from './pins';
 import { readerProgress } from './reader';
 import { itemStatus, sortReadings, transition } from './reading';
@@ -457,6 +458,9 @@ class Library {
       .filter((i) => i.characterIds?.includes(c.id))
       .map((i) => ({ ...i, characterIds: i.characterIds!.filter((x) => x !== c.id) }));
     if (changed.length) await this.put('items', changed);
+    // Other characters' connections to this one go too.
+    const linked = withoutLinksTo(this.characters, c.id);
+    if (linked.length) await this.put('characters', linked);
     await this.remove('characters', [c]);
     for (const img of c.images ?? []) await discardCover(img.url);
   }

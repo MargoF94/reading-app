@@ -7,8 +7,13 @@
   import CharacterAvatar from './CharacterAvatar.svelte';
 
   // Pick a character for a book: one with a page, one known from fic tags, or a new one.
-  let { open, exclude = [], onpick, onclose }: { open: boolean; exclude?: string[]; onpick: (c: Character) => void; onclose: () => void } =
-    $props();
+  let {
+    open,
+    exclude = [],
+    title = 'Add a character',
+    onpick,
+    onclose,
+  }: { open: boolean; exclude?: string[]; title?: string; onpick: (c: Character) => void; onclose: () => void } = $props();
 
   let query = $state('');
 
@@ -35,7 +40,7 @@
   }
 </script>
 
-<Modal {open} title="Add a character" {onclose}>
+<Modal {open} {title} {onclose}>
   <label class="visually-hidden" for="char-q">Character name</label>
   <!-- svelte-ignore a11y_autofocus -->
   <input id="char-q" bind:value={query} placeholder="Name" autocomplete="off" autofocus />

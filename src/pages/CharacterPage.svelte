@@ -1,5 +1,6 @@
 <script lang="ts">
   import CharacterAvatar from '../components/characters/CharacterAvatar.svelte';
+  import CharacterConnections from '../components/characters/CharacterConnections.svelte';
   import Cover from '../components/Cover.svelte';
   import Icon from '../components/Icon.svelte';
   import PictureGallery from '../components/images/PictureGallery.svelte';
@@ -119,6 +120,8 @@
     {#if record?.note}<p class="note">{record.note}</p>{/if}
   {/if}
 
+  <CharacterConnections character={record} {name} {ensure} />
+
   <PictureGallery
     images={record?.images ?? []}
     ownerId={record ? `char-${record.id}` : 'char'}
@@ -207,7 +210,8 @@
 
   :global(.edit) + :global(section),
   .hero + :global(section),
-  .note + :global(section) {
+  .note + :global(section),
+  :global(section.connections) + :global(section) {
     margin-top: 1.4rem;
   }
 
