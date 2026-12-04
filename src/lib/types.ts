@@ -385,6 +385,8 @@ export interface Settings extends BaseRecord {
   googleBooksKey?: string;
   /** Sending files to a Kindle by email (set up in Settings). */
   kindle?: KindleSettings;
+  /** Book pages take on their cover's colour (unset: yes); see lib/coverColour.ts. */
+  coverTint?: boolean;
   /** Home's sections in order, some maybe hidden (unset: the default); see lib/home.ts. */
   homeSections?: { id: string; hidden?: boolean }[];
 }

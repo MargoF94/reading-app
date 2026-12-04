@@ -209,6 +209,14 @@
         <span class="small muted">Where songs are looked up and opened. Use the country of your Apple account.</span>
       </label>
     </div>
+    <label class="check">
+      <input
+        type="checkbox"
+        checked={library.settings.coverTint !== false}
+        onchange={(e) => library.saveSettings({ coverTint: e.currentTarget.checked })}
+      />
+      Colour book pages with their cover’s colour
+    </label>
   </section>
 
   <section class="card stack">

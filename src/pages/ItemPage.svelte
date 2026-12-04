@@ -27,6 +27,8 @@
   import { AO3_RATINGS, CURRENCIES, FORMAT_LABEL, LANGUAGE_NAME, PURCHASE_SOURCES } from '../lib/constants';
   import { renderMarkdown } from '../lib/markdown';
   import { convert } from '../lib/fx';
+  import { imageColour, pageTint, styleOf, type PageTint } from '../lib/coverColour';
+  import { coverSrc } from '../lib/covers';
   import { activeReading, entryLabel, entryPercent, formatMinutes, latestEntry, unreadChapters } from '../lib/reading';
   import { router } from '../lib/router.svelte';
   import { seriesOf } from '../lib/series';
@@ -47,6 +49,25 @@
 
   let showProgress = $state(false);
   let showCover = $state(false);
+
+  // The page in its cover's colour: a soft wash at the top, links and buttons in a shade of it.
+  const coverUrl = $derived(item?.coverUrl);
+  const tintOn = $derived(library.settings.coverTint !== false);
+  let tint = $state<PageTint | null>(null);
+  $effect(() => {
+    const url = coverUrl;
+    tint = null;
+    if (!url || !tintOn) return;
+    let cancelled = false;
+    coverSrc(url)
+      .then((src) => (src ? imageColour(src) : null))
+      .then((c) => {
+        if (!cancelled && c) tint = pageTint(c);
+      });
+    return () => {
+      cancelled = true;
+    };
+  });
   const ficKind: Record<string, string> = {
     Fandoms: 'fandoms',
     Relationships: 'relationships',
@@ -159,231 +180,286 @@
     <p>This item was deleted or never existed. <a href="#/library">Back to library</a></p>
   </div>
 {:else}
-  <div class="top">
-    <button type="button" class="btn ghost small" onclick={() => router.back('/library')}>
-      <Icon name="back" size={18} /> Back
-    </button>
-    <div class="row">
-      <a class="btn small" href="#/item/{item.id}/edit"><Icon name="edit" size={16} /> Edit</a>
-      <button type="button" class="btn small danger" onclick={remove}><Icon name="trash" size={16} /> Delete</button>
-    </div>
-  </div>
-
-  <div class="hero">
-    <div class="cover-col">
-      <button type="button" class="cover-btn" onclick={() => (showCover = true)} aria-label="Change cover">
-        <Cover {item} width="var(--hero-cover)" />
-        <span class="cover-hint"><Icon name="edit" size={14} /> Change cover</span>
+  <div class="item-page" class:tinted={tint?.vivid} style={tint ? styleOf(tint.vars) : undefined}>
+    {#if tint}<div class="wash" aria-hidden="true"></div>{/if}
+    <div class="top">
+      <button type="button" class="btn ghost small" onclick={() => router.back('/library')}>
+        <Icon name="back" size={18} /> Back
       </button>
-      <ReadButton {item} />
-      <KindleStatus {item} />
+      <div class="row">
+        <a class="btn small" href="#/item/{item.id}/edit"><Icon name="edit" size={16} /> Edit</a>
+        <button type="button" class="btn small danger" onclick={remove}><Icon name="trash" size={16} /> Delete</button>
+      </div>
     </div>
-    <div class="main-col">
-      <h1>{item.title}</h1>
-      {#if item.originalTitle || item.titleReading}
-        <p class="muted alt">{[item.originalTitle, item.titleReading].filter(Boolean).join(' · ')}</p>
-      {/if}
-      <p class="by">
-        by
-        {#each item.authorIds as aid, i (aid)}{#if i > 0},
-          {/if}<a href="#/browse/authors/{aid}">{library.name('authors', aid)}</a>{:else}Unknown author{/each}
-      </p>
-      {#if itemSeries.length}
-        <p class="small series">
-          {#each itemSeries as s, i (s.id)}{#if i > 0}<span class="muted" aria-hidden="true">{' · '}</span>{/if}<a
-              href="#/browse/series/{s.id}">{library.name('series', s.id)}{s.number ? ` #${s.number}` : ''}</a
-            >{/each}
-        </p>
-      {/if}
 
-      <div class="actions">
-        <StatusMenu {item} />
-        {#if status === 'currently-reading' || status === 'on-hold'}
-          <button type="button" class="btn" onclick={() => (showProgress = true)}>Update progress</button>
-        {/if}
-        <button type="button" class="btn" class:pinned={!!item.pinnedAt} onclick={togglePin}>
-          <Icon name="pin" filled={!!item.pinnedAt} size={18} />
-          {item.pinnedAt ? 'Unpin from Home' : 'Pin to Home'}
+    <div class="hero">
+      <div class="cover-col">
+        <button type="button" class="cover-btn" onclick={() => (showCover = true)} aria-label="Change cover">
+          <Cover {item} width="var(--hero-cover)" />
+          <span class="cover-hint"><Icon name="edit" size={14} /> Change cover</span>
         </button>
+        <ReadButton {item} />
+        <KindleStatus {item} />
       </div>
-
-      {#if item.fic && !item.fic.complete}
-        <div class="wip small">
-          <span>
-            Work in progress · {item.fic.chaptersAvailable ?? '?'}/{item.fic.chaptersTotal ?? '?'} chapters{item.fic.updatedDate
-              ? ` · updated on AO3 ${formatDate(item.fic.updatedDate)}`
-              : ''}{item.fic.statsDate ? ` · checked ${formatDate(item.fic.statsDate)}` : ''}
-          </span>
-          {#if item.fic.url}
-            <a href={item.fic.url} target="_blank" rel="noopener noreferrer">Check AO3 for new chapters <Icon name="external" size={13} /></a>
-            <span class="muted">Then click the AO3 bookmarklet there, or import its EPUB, to update this fic.</span>
-          {/if}
-        </div>
-      {/if}
-      {#if newChapters}
-        <p class="new-chapters">{newChapters} new {newChapters === 1 ? 'chapter' : 'chapters'} since your last update</p>
-      {/if}
-      {#if status === 'currently-reading' || status === 'on-hold'}
-        <div class="progress">
-          <ProgressBar
-            percent={entryPercent(item, last) ?? 0}
-            label={last ? `${entryLabel(item, last)} · ${formatDate(last.date)}` : 'No progress yet'}
-          />
-        </div>
-      {/if}
-
-      <div class="dates-row"><ReadingDates {item} /></div>
-
-      <div class="rating">
-        <span class="label">My rating</span>
-        <StarRating value={item.rating} onchange={rate} size={28} />
-      </div>
-
-      {#if item.genreIds.length || item.tagIds.length}
-        <div class="chips">
-          {#each item.genreIds as g (g)}<a class="chip accent" href="#/browse/genres/{g}">{library.name('genres', g)}</a>{/each}
-          {#each item.tagIds as t (t)}<a class="chip" href="#/browse/tags/{t}">#{library.name('tags', t)}</a>{/each}
-        </div>
-      {/if}
-
-      {#if isBookLike(item.type)}<ItemCharacters {item} />{/if}
-
-      {#if item.fic?.url}
-        <p><a href={item.fic.url} target="_blank" rel="noopener noreferrer">Open on AO3 <Icon name="external" size={14} /></a></p>
-      {/if}
-      {#if item.book?.goodreadsUrl}
-        <p><a href={item.book.goodreadsUrl} target="_blank" rel="noopener noreferrer">Open on Goodreads <Icon name="external" size={14} /></a></p>
-      {/if}
-    </div>
-  </div>
-
-  <div class="columns">
-    <div class="stack">
-      {#if item.description}
-        <section>
-          <h2>{item.type === 'fic' ? 'Summary' : 'Description'}</h2>
-          <div class="desc prose" class:clamped={descLong && !descOpen}>
-            {@html renderMarkdown(item.description)}
-          </div>
-          {#if descLong}
-            <button type="button" class="btn ghost small" onclick={() => (descOpen = !descOpen)}>
-              {descOpen ? 'Show less' : 'Show more'}
-            </button>
-          {/if}
-        </section>
-      {/if}
-
-      <section>
-        <div class="row" style="justify-content:space-between">
-          <h2 style="margin:0">My review</h2>
-          <a class="btn ghost small" href="#/item/{item.id}/edit?focus=review">{item.review ? 'Edit' : 'Write a review'}</a>
-        </div>
-        {#if item.review}
-          {#if item.reviewSpoiler && !spoilerShown}
-            <div class="spoiler-cover card">
-              <p>This review contains spoilers.</p>
-              <button type="button" class="btn small" onclick={() => (spoilerShown = true)}>Show review</button>
-            </div>
-          {:else}
-            <div class="prose review">{@html renderMarkdown(item.review)}</div>
-          {/if}
-        {:else}
-          <p class="muted small">No review yet.</p>
+      <div class="main-col">
+        <h1>{item.title}</h1>
+        {#if item.originalTitle || item.titleReading}
+          <p class="muted alt">{[item.originalTitle, item.titleReading].filter(Boolean).join(' · ')}</p>
         {/if}
-      </section>
+        <p class="by">
+          by
+          {#each item.authorIds as aid, i (aid)}{#if i > 0},
+            {/if}<a href="#/browse/authors/{aid}">{library.name('authors', aid)}</a>{:else}Unknown author{/each}
+        </p>
+        {#if itemSeries.length}
+          <p class="small series">
+            {#each itemSeries as s, i (s.id)}{#if i > 0}<span class="muted" aria-hidden="true">{' · '}</span>{/if}<a
+                href="#/browse/series/{s.id}">{library.name('series', s.id)}{s.number ? ` #${s.number}` : ''}</a
+              >{/each}
+          </p>
+        {/if}
 
-      <ReadingHistory {item} />
+        <div class="actions">
+          <StatusMenu {item} />
+          {#if status === 'currently-reading' || status === 'on-hold'}
+            <button type="button" class="btn" onclick={() => (showProgress = true)}>Update progress</button>
+          {/if}
+          <button type="button" class="btn" class:pinned={!!item.pinnedAt} onclick={togglePin}>
+            <Icon name="pin" filled={!!item.pinnedAt} size={18} />
+            {item.pinnedAt ? 'Unpin from Home' : 'Pin to Home'}
+          </button>
+        </div>
 
-      <ItemTime {item} />
+        {#if item.fic && !item.fic.complete}
+          <div class="wip small">
+            <span>
+              Work in progress · {item.fic.chaptersAvailable ?? '?'}/{item.fic.chaptersTotal ?? '?'} chapters{item.fic.updatedDate
+                ? ` · updated on AO3 ${formatDate(item.fic.updatedDate)}`
+                : ''}{item.fic.statsDate ? ` · checked ${formatDate(item.fic.statsDate)}` : ''}
+            </span>
+            {#if item.fic.url}
+              <a href={item.fic.url} target="_blank" rel="noopener noreferrer">Check AO3 for new chapters <Icon name="external" size={13} /></a>
+              <span class="muted">Then click the AO3 bookmarklet there, or import its EPUB, to update this fic.</span>
+            {/if}
+          </div>
+        {/if}
+        {#if newChapters}
+          <p class="new-chapters">{newChapters} new {newChapters === 1 ? 'chapter' : 'chapters'} since your last update</p>
+        {/if}
+        {#if status === 'currently-reading' || status === 'on-hold'}
+          <div class="progress">
+            <ProgressBar
+              percent={entryPercent(item, last) ?? 0}
+              label={last ? `${entryLabel(item, last)} · ${formatDate(last.date)}` : 'No progress yet'}
+            />
+          </div>
+        {/if}
 
-      <ItemSchedule {item} />
+        <div class="dates-row"><ReadingDates {item} /></div>
 
-      <ItemFiles {item} />
+        <div class="rating">
+          <span class="label">My rating</span>
+          <StarRating value={item.rating} onchange={rate} size={28} />
+        </div>
 
-      <Editions {item} />
+        {#if item.genreIds.length || item.tagIds.length}
+          <div class="chips">
+            {#each item.genreIds as g (g)}<a class="chip accent" href="#/browse/genres/{g}">{library.name('genres', g)}</a>{/each}
+            {#each item.tagIds as t (t)}<a class="chip" href="#/browse/tags/{t}">#{library.name('tags', t)}</a>{/each}
+          </div>
+        {/if}
 
-      <ItemLists {item} />
+        {#if isBookLike(item.type)}<ItemCharacters {item} />{/if}
 
-      <ItemImages {item} />
-
-      <Songs {item} />
-
-      <ItemQuotes {item} />
-
-      <ItemWords {item} />
-
-      {#if item.notes}
-        <section>
-          <h2>Notes</h2>
-          <div class="prose">{@html renderMarkdown(item.notes)}</div>
-        </section>
-      {/if}
+        {#if item.fic?.url}
+          <p><a href={item.fic.url} target="_blank" rel="noopener noreferrer">Open on AO3 <Icon name="external" size={14} /></a></p>
+        {/if}
+        {#if item.book?.goodreadsUrl}
+          <p><a href={item.book.goodreadsUrl} target="_blank" rel="noopener noreferrer">Open on Goodreads <Icon name="external" size={14} /></a></p>
+        {/if}
+      </div>
     </div>
 
-    <aside class="stack">
-      {#if details.length}
-        <section class="card">
-          <h2>Details</h2>
-          <dl>
-            {#each details as [k, v, href] (k)}
-              <dt>{k}</dt>
-              <dd>{#if href}<a href={href}>{v}</a>{:else}{v}{/if}</dd>
-            {/each}
-          </dl>
-        </section>
-      {/if}
-
-      {#if ficTagGroups.length}
-        <section class="card">
-          <h2>Tags</h2>
-          {#each ficTagGroups as [label, values] (label)}
-            <div class="tag-group">
-              <span class="label">{label}</span>
-              <div class="chips">
-                {#each values as v (v)}
-                  {#if label === 'Characters'}
-                    {@const c = characterForTag(library.characters, v)}
-                    <a class="chip char-chip" href={characterHref(c, v)} title={v}>
-                      {#if c}<CharacterAvatar character={c} name={c.name} size={20} />{/if}
-                      {c?.name ?? tagName(v)}
-                    </a>
-                  {:else if ficKind[label]}
-                    <a class="chip" href="#/browse/{ficKind[label]}/{encodeURIComponent(v)}">{v}</a>
-                  {:else}<span class="chip">{v}</span>{/if}
-                {/each}
-              </div>
+    <div class="columns">
+      <div class="stack">
+        {#if item.description}
+          <section>
+            <h2>{item.type === 'fic' ? 'Summary' : 'Description'}</h2>
+            <div class="desc prose" class:clamped={descLong && !descOpen}>
+              {@html renderMarkdown(item.description)}
             </div>
-          {/each}
-        </section>
-      {/if}
+            {#if descLong}
+              <button type="button" class="btn ghost small" onclick={() => (descOpen = !descOpen)}>
+                {descOpen ? 'Show less' : 'Show more'}
+              </button>
+            {/if}
+          </section>
+        {/if}
 
-      {#if item.book?.purchases.length}
-        <section class="card">
-          <h2>Purchases</h2>
-          <ul class="purchases">
-            {#each item.book.purchases as p (p.id)}
-              <li>
-                <strong>{p.price !== undefined ? priceLabel(p.price, p.currency, p.fx) : PURCHASE_SOURCES.find((s) => s.value === p.source)?.label}</strong>
-                <span class="small muted">
-                  {[p.price !== undefined && p.source !== 'bought' ? PURCHASE_SOURCES.find((s) => s.value === p.source)?.label : '', p.store, formatDate(p.date)].filter(Boolean).join(' · ')}
-                </span>
-              </li>
+        <section>
+          <div class="row" style="justify-content:space-between">
+            <h2 style="margin:0">My review</h2>
+            <a class="btn ghost small" href="#/item/{item.id}/edit?focus=review">{item.review ? 'Edit' : 'Write a review'}</a>
+          </div>
+          {#if item.review}
+            {#if item.reviewSpoiler && !spoilerShown}
+              <div class="spoiler-cover card">
+                <p>This review contains spoilers.</p>
+                <button type="button" class="btn small" onclick={() => (spoilerShown = true)}>Show review</button>
+              </div>
+            {:else}
+              <div class="prose review">{@html renderMarkdown(item.review)}</div>
+            {/if}
+          {:else}
+            <p class="muted small">No review yet.</p>
+          {/if}
+        </section>
+
+        <ReadingHistory {item} />
+
+        <ItemTime {item} />
+
+        <ItemSchedule {item} />
+
+        <ItemFiles {item} />
+
+        <Editions {item} />
+
+        <ItemLists {item} />
+
+        <ItemImages {item} />
+
+        <Songs {item} />
+
+        <ItemQuotes {item} />
+
+        <ItemWords {item} />
+
+        {#if item.notes}
+          <section>
+            <h2>Notes</h2>
+            <div class="prose">{@html renderMarkdown(item.notes)}</div>
+          </section>
+        {/if}
+      </div>
+
+      <aside class="stack">
+        {#if details.length}
+          <section class="card">
+            <h2>Details</h2>
+            <dl>
+              {#each details as [k, v, href] (k)}
+                <dt>{k}</dt>
+                <dd>{#if href}<a href={href}>{v}</a>{:else}{v}{/if}</dd>
+              {/each}
+            </dl>
+          </section>
+        {/if}
+
+        {#if ficTagGroups.length}
+          <section class="card">
+            <h2>Tags</h2>
+            {#each ficTagGroups as [label, values] (label)}
+              <div class="tag-group">
+                <span class="label">{label}</span>
+                <div class="chips">
+                  {#each values as v (v)}
+                    {#if label === 'Characters'}
+                      {@const c = characterForTag(library.characters, v)}
+                      <a class="chip char-chip" href={characterHref(c, v)} title={v}>
+                        {#if c}<CharacterAvatar character={c} name={c.name} size={20} />{/if}
+                        {c?.name ?? tagName(v)}
+                      </a>
+                    {:else if ficKind[label]}
+                      <a class="chip" href="#/browse/{ficKind[label]}/{encodeURIComponent(v)}">{v}</a>
+                    {:else}<span class="chip">{v}</span>{/if}
+                  {/each}
+                </div>
+              </div>
             {/each}
-          </ul>
-          {#if spent}<p class="small">Total: <strong>{spent}</strong></p>{/if}
-        </section>
-      {/if}
-    </aside>
+          </section>
+        {/if}
+
+        {#if item.book?.purchases.length}
+          <section class="card">
+            <h2>Purchases</h2>
+            <ul class="purchases">
+              {#each item.book.purchases as p (p.id)}
+                <li>
+                  <strong>{p.price !== undefined ? priceLabel(p.price, p.currency, p.fx) : PURCHASE_SOURCES.find((s) => s.value === p.source)?.label}</strong>
+                  <span class="small muted">
+                    {[p.price !== undefined && p.source !== 'bought' ? PURCHASE_SOURCES.find((s) => s.value === p.source)?.label : '', p.store, formatDate(p.date)].filter(Boolean).join(' · ')}
+                  </span>
+                </li>
+              {/each}
+            </ul>
+            {#if spent}<p class="small">Total: <strong>{spent}</strong></p>{/if}
+          </section>
+        {/if}
+      </aside>
+    </div>
+
+    <CoverDialog {item} open={showCover} onclose={() => (showCover = false)} />
+
+    {#if showProgress}
+      <ProgressDialog {item} open={showProgress} onclose={() => (showProgress = false)} />
+    {/if}
   </div>
-
-  <CoverDialog {item} open={showCover} onclose={() => (showCover = false)} />
-
-  {#if showProgress}
-    <ProgressDialog {item} open={showProgress} onclose={() => (showProgress = false)} />
-  {/if}
 {/if}
 
 <style>
+  /* The cover's colour (lib/coverColour.ts gives light and dark versions; the theme picks). */
+  .item-page {
+    --wash-top: var(--wash-top-l);
+    --wash-middle: var(--wash-middle-l);
+  }
+
+  .item-page.tinted {
+    --accent: var(--cover-accent-l);
+    --accent-soft: var(--cover-accent-soft-l);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :global(:root:not([data-theme='light'])) .item-page {
+      --wash-top: var(--wash-top-d);
+      --wash-middle: var(--wash-middle-d);
+    }
+
+    :global(:root:not([data-theme='light'])) .item-page.tinted {
+      --accent: var(--cover-accent-d);
+      --accent-soft: var(--cover-accent-soft-d);
+    }
+  }
+
+  :global(:root[data-theme='dark']) .item-page {
+    --wash-top: var(--wash-top-d);
+    --wash-middle: var(--wash-middle-d);
+  }
+
+  :global(:root[data-theme='dark']) .item-page.tinted {
+    --accent: var(--cover-accent-d);
+    --accent-soft: var(--cover-accent-soft-d);
+  }
+
+  /* Behind everything, across the top of the page (the first screen), scrolling with it. */
+  .wash {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    height: 100vh;
+    z-index: -1;
+    pointer-events: none;
+    background: linear-gradient(to bottom, var(--wash-top) 0, var(--wash-middle) 55%, transparent 100%);
+    animation: wash-in 0.6s ease-out;
+  }
+
+  @keyframes wash-in {
+    from {
+      opacity: 0;
+    }
+  }
+
   .top {
     display: flex;
     justify-content: space-between;
