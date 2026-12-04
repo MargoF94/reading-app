@@ -8,18 +8,28 @@
   import ProgressDialog from '../components/ProgressDialog.svelte';
   import TodayCard from '../components/TodayCard.svelte';
   import TimerButton from '../components/TimerButton.svelte';
+  import HomeCustomize from '../components/HomeCustomize.svelte';
+  import { homeLayout } from '../lib/home';
+  import { reviewWords } from '../lib/review';
   import { formatDuration, timeLeft } from '../lib/readingTime';
   import { percentOf, readableFile } from '../lib/reader';
   import { activeReading, entryLabel, entryPercent, lastFinishDate, latestEntry, unreadChapters } from '../lib/reading';
   import { library } from '../lib/store.svelte';
   import type { Item } from '../lib/types';
-  import { formatDate } from '../lib/util';
+  import { formatDate, plural, today } from '../lib/util';
 
   const byStatus = (s: string) => library.items.filter((i) => library.status(i.id) === s);
 
+  // The sections, in the order chosen in Customize (some maybe hidden).
+  const layout = $derived(homeLayout(library.settings.homeSections));
+  const shows = (id: string) => layout.some((s) => s.id === id && !s.hidden);
+  let customizing = $state(false);
+
   const reading = $derived(byStatus('currently-reading'));
-  // Pinned items sit at the very top; the rest of what you're reading follows further down.
-  const pinnedIds = $derived(new Set(library.pinned.map((i) => i.id)));
+  // Pinned items have their own section; the rest of what you're reading follows in its own.
+  // With Pinned hidden, everything you're reading is in "Currently reading".
+  const pinnedShown = $derived(shows('pinned') && library.pinned.length > 0);
+  const pinnedIds = $derived(new Set(pinnedShown ? library.pinned.map((i) => i.id) : []));
   const readingRest = $derived(reading.filter((i) => !pinnedIds.has(i.id)));
   // Most recently active first: last progress update, else start date, else when added.
   const lastActivity = (item: Item) => {
@@ -61,6 +71,10 @@
   const mangaThisYear = $derived(readThisYear.filter((r) => library.item(r.itemId)?.type === 'manga').length);
   const ficsThisYear = $derived(readThisYear.filter((r) => library.item(r.itemId)?.type === 'fic').length);
 
+  // Word review: shown once words you've reviewed before are due again.
+  const wordsDue = $derived(reviewWords(library.vocabulary, today()));
+  const wordsAgain = $derived(wordsDue.filter((w) => w.review).length);
+
   let updating = $state<Item | null>(null);
 
   function progress(item: Item) {
@@ -69,7 +83,14 @@
   }
 </script>
 
-<h1>Home</h1>
+<div class="row page-head">
+  <h1>Home</h1>
+  {#if library.items.length}
+    <button type="button" class="btn ghost small" onclick={() => (customizing = true)}>
+      <Icon name="sliders" size={18} /> Customize
+    </button>
+  {/if}
+</div>
 
 {#snippet nowCard(item: Item, pinned: boolean)}
   {@const p = progress(item)}
@@ -118,111 +139,145 @@
     </p>
   </div>
 {:else}
-  {#if library.pinned.length}
-    <section class="pinned" aria-labelledby="pinned-heading">
-      <h2 id="pinned-heading"><Icon name="pin" filled size={18} /> Pinned</h2>
-      <div class="current">
-        {#each library.pinned as item (item.id)}{@render nowCard(item, true)}{/each}
-      </div>
-    </section>
-  {/if}
-
-  <TodayCard />
-  <HomePlanner />
-
-  <div class="stats">
-    <div class="stat"><strong>{booksThisYear}</strong><span>{booksThisYear === 1 ? 'book' : 'books'} read in {year}</span></div>
-    {#if mangaThisYear}<div class="stat"><strong>{mangaThisYear}</strong><span>manga read in {year}</span></div>{/if}
-    <div class="stat"><strong>{ficsThisYear}</strong><span>{ficsThisYear === 1 ? 'fic' : 'fics'} read in {year}</span></div>
-    <a class="stat" href="#/library?status=want-to-read"><strong>{wantCount}</strong><span>want to read</span></a>
-  </div>
-
-  <div class="goals"><GoalsCard year={year} compact /></div>
-
-  {#if reading.length === 0 || readingRest.length}
-    <section>
-      <h2>{library.pinned.length && reading.length ? 'Also reading' : 'Currently reading'}</h2>
-      {#if reading.length === 0}
-        <p class="muted">Nothing in progress. <a href="#/library?status=want-to-read">Pick something to read</a>.</p>
-      {:else}
-        <div class="current">
-          {#each readingShown as item (item.id)}{@render nowCard(item, false)}{/each}
+  <div class="blocks">
+    {#each layout as section (section.id)}
+      {#if section.hidden}
+        <!-- hidden in Customize -->
+      {:else if section.id === 'pinned'}
+        {#if library.pinned.length}
+          <section aria-labelledby="pinned-heading">
+            <h2 id="pinned-heading" class="pinned-head"><Icon name="pin" filled size={18} /> Pinned</h2>
+            <div class="current">
+              {#each library.pinned as item (item.id)}{@render nowCard(item, true)}{/each}
+            </div>
+          </section>
+        {/if}
+      {:else if section.id === 'today'}
+        <TodayCard />
+      {:else if section.id === 'releases'}
+        <HomePlanner part="releases" />
+      {:else if section.id === 'upnext'}
+        <HomePlanner part="upnext" />
+      {:else if section.id === 'numbers'}
+        <div class="stats">
+          <div class="stat"><strong>{booksThisYear}</strong><span>{booksThisYear === 1 ? 'book' : 'books'} read in {year}</span></div>
+          {#if mangaThisYear}<div class="stat"><strong>{mangaThisYear}</strong><span>manga read in {year}</span></div>{/if}
+          <div class="stat"><strong>{ficsThisYear}</strong><span>{ficsThisYear === 1 ? 'fic' : 'fics'} read in {year}</span></div>
+          <a class="stat" href="#/library?status=want-to-read"><strong>{wantCount}</strong><span>want to read</span></a>
         </div>
-        {#if readingRest.length > SHOWN}
-          <p><a href="#/library?status=currently-reading">See all {reading.length} books you’re reading</a></p>
+      {:else if section.id === 'goals'}
+        <GoalsCard {year} compact />
+      {:else if section.id === 'reading'}
+        {#if reading.length === 0 || readingRest.length}
+          <section>
+            <h2>{pinnedShown && reading.length ? 'Also reading' : 'Currently reading'}</h2>
+            {#if reading.length === 0}
+              <p class="muted">Nothing in progress. <a href="#/library?status=want-to-read">Pick something to read</a>.</p>
+            {:else}
+              <div class="current">
+                {#each readingShown as item (item.id)}{@render nowCard(item, false)}{/each}
+              </div>
+              {#if readingRest.length > SHOWN}
+                <p><a href="#/library?status=currently-reading">See all {reading.length} books you’re reading</a></p>
+              {/if}
+            {/if}
+          </section>
+        {/if}
+      {:else if section.id === 'review'}
+        {#if wordsAgain}
+          <section class="card words-due" aria-label="Words to review">
+            <span class="words-icon" aria-hidden="true"><Icon name="repeat" size={20} /></span>
+            <span class="words-text">
+              <strong>{plural(wordsDue.length, 'word')} to review</strong>
+              <span class="small muted">
+                {wordsAgain === wordsDue.length ? 'Words you’ve saved, due to go over again' : `${wordsAgain} to go over again · ${wordsDue.length - wordsAgain} new`}
+              </span>
+            </span>
+            <a class="btn small primary" href="#/words/review">Review</a>
+          </section>
+        {/if}
+      {:else if section.id === 'chapters'}
+        {#if updated.length}
+          <section>
+            <h2>New chapters</h2>
+            <ul class="updates">
+              {#each updated as { item, n } (item.id)}
+                <li>
+                  <a href="#/item/{item.id}">{item.title}</a>
+                  <span class="chip accent">+{n} {n === 1 ? 'chapter' : 'chapters'}</span>
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {:else if section.id === 'waiting'}
+        {#if waiting.length}
+          <section>
+            <h2>Waiting for updates</h2>
+            <ul class="updates">
+              {#each waiting as item (item.id)}
+                <li>
+                  <a href="#/item/{item.id}">{item.title}</a>
+                  <span class="small muted">
+                    {item.fic?.chaptersAvailable ?? '?'}/{item.fic?.chaptersTotal ?? '?'} ch.{item.fic?.updatedDate
+                      ? ` · updated ${formatDate(item.fic.updatedDate)}`
+                      : ''}
+                  </span>
+                  {#if item.fic?.url}<a class="small" href={item.fic.url} target="_blank" rel="noopener noreferrer">Check AO3</a>{/if}
+                </li>
+              {/each}
+            </ul>
+          </section>
+        {/if}
+      {:else if section.id === 'onhold'}
+        {#if onHold.length}
+          <section>
+            <h2>On hold</h2>
+            <div class="grid">
+              {#each onHold as item (item.id)}<ItemCard {item} />{/each}
+            </div>
+          </section>
+        {/if}
+      {:else if section.id === 'recent'}
+        {#if recent.length}
+          <section>
+            <h2>Recently finished</h2>
+            <div class="grid">
+              {#each recent as { item, date } (item.id)}
+                <div>
+                  <ItemCard {item} />
+                  <span class="small muted">{formatDate(date)}</span>
+                </div>
+              {/each}
+            </div>
+          </section>
         {/if}
       {/if}
-    </section>
-  {/if}
-
-  {#if updated.length}
-    <section>
-      <h2>New chapters</h2>
-      <ul class="updates">
-        {#each updated as { item, n } (item.id)}
-          <li>
-            <a href="#/item/{item.id}">{item.title}</a>
-            <span class="chip accent">+{n} {n === 1 ? 'chapter' : 'chapters'}</span>
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-
-  {#if waiting.length}
-    <section>
-      <h2>Waiting for updates</h2>
-      <ul class="updates">
-        {#each waiting as item (item.id)}
-          <li>
-            <a href="#/item/{item.id}">{item.title}</a>
-            <span class="small muted">
-              {item.fic?.chaptersAvailable ?? '?'}/{item.fic?.chaptersTotal ?? '?'} ch.{item.fic?.updatedDate
-                ? ` · updated ${formatDate(item.fic.updatedDate)}`
-                : ''}
-            </span>
-            {#if item.fic?.url}<a class="small" href={item.fic.url} target="_blank" rel="noopener noreferrer">Check AO3</a>{/if}
-          </li>
-        {/each}
-      </ul>
-    </section>
-  {/if}
-
-  {#if onHold.length}
-    <section>
-      <h2>On hold</h2>
-      <div class="grid">
-        {#each onHold as item (item.id)}<ItemCard {item} />{/each}
-      </div>
-    </section>
-  {/if}
-
-  {#if recent.length}
-    <section>
-      <h2>Recently finished</h2>
-      <div class="grid">
-        {#each recent as { item, date } (item.id)}
-          <div>
-            <ItemCard {item} />
-            <span class="small muted">{formatDate(date)}</span>
-          </div>
-        {/each}
-      </div>
-    </section>
-  {/if}
+    {/each}
+  </div>
 {/if}
+
+<HomeCustomize open={customizing} onclose={() => (customizing = false)} />
 
 {#if updating}
   <ProgressDialog item={updating} open={!!updating} onclose={() => (updating = null)} />
 {/if}
 
 <style>
-  section {
-    margin-top: 1.75rem;
+  .page-head {
+    justify-content: space-between;
+    margin-bottom: 0.8rem;
   }
 
-  .goals {
-    margin-top: 1rem;
+  .page-head h1 {
+    margin: 0;
+  }
+
+  /* Home's sections, in the chosen order, evenly spaced (ones with nothing to show leave no gap). */
+  .blocks {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 1.6rem;
   }
 
   .stats {
@@ -288,14 +343,34 @@
     color: var(--accent);
   }
 
-  .pinned {
-    margin: 0.4rem 0 1.25rem;
-  }
-
-  .pinned h2 {
+  .pinned-head {
     display: flex;
     align-items: center;
     gap: 0.4rem;
+  }
+
+  .words-due {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+  }
+
+  .words-icon {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--accent-soft);
+    color: var(--accent);
+  }
+
+  .words-text {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
   }
 
   .now-info {

@@ -6,7 +6,10 @@
   import Icon from '../Icon.svelte';
   import ScheduleDialog from './ScheduleDialog.svelte';
 
-  // Home: books coming out soon (dismissible) and the next planned reading.
+  // Home: books coming out soon (dismissible), or the next planned reading. Each is its own
+  // section of Home, so this shows one part.
+  let { part }: { part: 'releases' | 'upnext' } = $props();
+
   const DISMISSED_KEY = 'reading-app:dismissed-releases';
 
   function loadDismissed(): Set<string> {
@@ -66,7 +69,7 @@
   let scheduleFor = $state<{ itemId: string; date: string } | null>(null);
 </script>
 
-{#if notices.length}
+{#if part === 'releases' && notices.length}
   <div class="notices">
     {#each notices as n (n.key)}
       <div class="card notice">
@@ -95,7 +98,7 @@
   </div>
 {/if}
 
-{#if upNext.length}
+{#if part === 'upnext' && upNext.length}
   <section class="up-next">
     <div class="row head">
       <h2>Up next</h2>
@@ -127,7 +130,6 @@
     display: flex;
     flex-direction: column;
     gap: 0.6rem;
-    margin-bottom: 1.2rem;
   }
 
   .notice {
@@ -165,10 +167,6 @@
 
   .x {
     flex-shrink: 0;
-  }
-
-  .up-next {
-    margin-bottom: 1.5rem;
   }
 
   .head {
