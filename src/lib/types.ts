@@ -180,6 +180,8 @@ export interface Item extends BaseRecord {
   images?: ItemImage[];
   /** Characters added by hand (books; fics use their AO3 character tags). */
   characterIds?: string[];
+  /** Places it's set in or that it mentions (Place ids). */
+  placeIds?: string[];
   files?: StoredFile[];
   /** Shared by editions of the same work (e.g. a Japanese original and its translation). */
   workKey?: string;
@@ -227,6 +229,28 @@ export interface Character extends NamedRecord {
   mainImageId?: string; // the picture used as the avatar (default: the first)
   /** How this character is related to others. Each is kept on one of the two and shown on both pages. */
   connections?: CharacterLink[];
+  /** Places in their life: where they live, were born, studied… */
+  places?: PlaceLink[];
+}
+
+/** A place in the books: a country, kingdom, city, castle, school… See lib/places.ts. */
+export interface Place extends NamedRecord {
+  altNames: string[]; // other names, e.g. in another language
+  kind?: string; // "kingdom", "castle"… in your own words
+  partOf?: string; // the place it's in (a Place id)
+  note?: string;
+  images?: ItemImage[]; // maps, pictures
+  mainImageId?: string;
+}
+
+/** A character's tie to a place: "lives in Dragon's Keep", "was born at the Red Keep 16 years ago". */
+export interface PlaceLink {
+  id: string;
+  to: string; // the place
+  how: string; // the words between them: "lives in", "studied at"…
+  when?: string; // "16 years ago", "as a child"
+  howLong?: string; // "2 years"
+  note?: string;
 }
 
 /** What another character is to this one. 'other' uses the connection's own words. */
@@ -419,6 +443,7 @@ export interface Collections {
   quotes: Quote[];
   readingTime: ReadingTime[];
   characters: Character[];
+  places: Place[];
 }
 
 export type CollectionName = keyof Collections;
@@ -439,12 +464,13 @@ export const COLLECTION_NAMES: CollectionName[] = [
   'quotes',
   'readingTime',
   'characters',
+  'places',
 ];
 
 /** Shape of library.json. */
 export interface LibraryFile extends Collections {
   app: 'reading-app';
-  /** 2 added `vocabulary`, 3 `schedule`, 4 `quotes`, 5 `readingTime`, 6 `characters`, 7 the `manga` type; older app versions refuse newer files instead of dropping data. */
-  schema: 7;
+  /** 2 added `vocabulary`, 3 `schedule`, 4 `quotes`, 5 `readingTime`, 6 `characters`, 7 the `manga` type, 8 `places`; older app versions refuse newer files instead of dropping data. */
+  schema: 8;
   savedAt: string;
 }

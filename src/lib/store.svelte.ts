@@ -7,6 +7,7 @@ import * as db from './db';
 import { emptyCollections, mergeCollections } from './merge';
 import { characterIndex } from './characters';
 import { withoutLinksTo } from './connections';
+import { withoutPlace } from './places';
 import { pinnedItems, unpinsOn } from './pins';
 import { readerProgress } from './reader';
 import { itemStatus, sortReadings, transition } from './reading';
@@ -31,6 +32,7 @@ import type {
   ReaderPosition,
   ReadingTime,
   Character,
+  Place,
   StoredFile,
 } from './types';
 import { collator, newId, normalize, nowIso, today } from './util';
@@ -89,6 +91,9 @@ class Library {
 
   /** Characters with a page (records), by name. */
   characters = $derived(this.data.characters.filter((c) => !c.deleted).sort((a, b) => collator.compare(a.name, b.name)));
+
+  /** Places (countries, kingdoms, castles…), by name. */
+  places = $derived(this.data.places.filter((p) => !p.deleted).sort((a, b) => collator.compare(a.name, b.name)));
 
   /** Every character, including fic character tags without a page yet. */
   characterIndex = $derived(characterIndex(this.data.characters, this.items));
@@ -463,6 +468,33 @@ class Library {
     if (linked.length) await this.put('characters', linked);
     await this.remove('characters', [c]);
     for (const img of c.images ?? []) await discardCover(img.url);
+  }
+
+  // ---- places -----------------------------------------------------------------
+
+  place(id: string): Place | undefined {
+    return this.places.find((p) => p.id === id);
+  }
+
+  async createPlace(name: string, fields: Partial<Omit<Place, 'id' | 'name'>> = {}): Promise<Place> {
+    const now = nowIso();
+    const p: Place = { altNames: [], ...fields, id: newId(), createdAt: now, updatedAt: now, name: name.trim() };
+    await this.put('places', [p]);
+    return p;
+  }
+
+  async savePlace(p: Place): Promise<void> {
+    await this.put('places', [p]);
+  }
+
+  /** Deletes a place: places in it move up into its own place; characters and books let it go. */
+  async deletePlace(p: Place): Promise<void> {
+    const changed = withoutPlace(p, { places: this.places, characters: this.characters, items: this.items });
+    if (changed.places.length) await this.put('places', changed.places);
+    if (changed.characters.length) await this.put('characters', changed.characters);
+    if (changed.items.length) await this.put('items', changed.items);
+    await this.remove('places', [p]);
+    for (const img of p.images ?? []) await discardCover(img.url);
   }
 
   // ---- reading time ---------------------------------------------------------

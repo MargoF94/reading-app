@@ -385,6 +385,7 @@
         songs: existing?.songs,
         images: existing?.images,
         characterIds: existing?.characterIds,
+        placeIds: existing?.placeIds,
         files: existing?.files,
         // Set elsewhere (Editions, the cover dialog, Home): kept as they are.
         workKey: existing?.workKey,

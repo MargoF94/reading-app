@@ -16,6 +16,8 @@
   import SearchPage from './pages/SearchPage.svelte';
   import CharacterPage from './pages/CharacterPage.svelte';
   import CharactersIndex from './pages/CharactersIndex.svelte';
+  import PlacesIndex from './pages/PlacesIndex.svelte';
+  import PlacePage from './pages/PlacePage.svelte';
   import TimerBar from './components/TimerBar.svelte';
   import { timer } from './lib/timer.svelte';
   import CalendarPage from './pages/CalendarPage.svelte';
@@ -165,6 +167,10 @@
       {#key seg[2]}<CharacterPage tag={seg[2]} />{/key}
     {:else if seg[0] === 'browse' && seg[1] === 'characters'}
       <CharactersIndex />
+    {:else if seg[0] === 'place' && seg[1]}
+      {#key seg[1]}<PlacePage id={seg[1]} />{/key}
+    {:else if seg[0] === 'browse' && seg[1] === 'places'}
+      <PlacesIndex />
     {:else if seg[0] === 'browse' && kindInfo(seg[1]) && seg[2] !== undefined}
       {#key seg[1] + '/' + seg[2]}<BrowseDetail kind={seg[1] as BrowseKind} key={seg[2]} />{/key}
     {:else if seg[0] === 'browse' && kindInfo(seg[1])}

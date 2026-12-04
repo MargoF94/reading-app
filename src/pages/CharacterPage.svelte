@@ -1,6 +1,7 @@
 <script lang="ts">
   import CharacterAvatar from '../components/characters/CharacterAvatar.svelte';
   import CharacterConnections from '../components/characters/CharacterConnections.svelte';
+  import CharacterPlaces from '../components/places/CharacterPlaces.svelte';
   import Cover from '../components/Cover.svelte';
   import Icon from '../components/Icon.svelte';
   import PictureGallery from '../components/images/PictureGallery.svelte';
@@ -122,6 +123,8 @@
 
   <CharacterConnections character={record} {name} {ensure} />
 
+  <CharacterPlaces character={record} {name} {ensure} />
+
   <PictureGallery
     images={record?.images ?? []}
     ownerId={record ? `char-${record.id}` : 'char'}
@@ -211,7 +214,8 @@
   :global(.edit) + :global(section),
   .hero + :global(section),
   .note + :global(section),
-  :global(section.connections) + :global(section) {
+  :global(section.connections) + :global(section),
+  :global(section.places) + :global(section) {
     margin-top: 1.4rem;
   }
 

@@ -5,10 +5,11 @@
   import { byDate, formatDuration } from '../../lib/readingTime';
   import { seriesOf } from '../../lib/series';
   import { library } from '../../lib/store.svelte';
-  import type { Character, Item, Quote, VocabWord } from '../../lib/types';
+  import type { Character, Item, Place, Quote, VocabWord } from '../../lib/types';
   import { today } from '../../lib/util';
   import Cover from '../Cover.svelte';
   import CharacterAvatar from '../characters/CharacterAvatar.svelte';
+  import PlaceAvatar from '../places/PlaceAvatar.svelte';
 
   // The book's details beside the text on wide screens: the book, where you are, its contents,
   // its characters, what you saved from it and your notes. In the reader's own colours.
@@ -70,6 +71,8 @@
     }
     return out;
   });
+  // Places the book is set in.
+  const places = $derived((item.placeIds ?? []).map((id) => library.place(id)).filter((p): p is Place => !!p));
   const firstLine = (note?: string) => note?.split('\n').find((l) => l.trim())?.replace(/[*_#>`|]/g, '').trim();
 
   const quotes = $derived([...library.quotesFor(item.id)].reverse());
@@ -162,6 +165,22 @@
         {/each}
       </ul>
       {#if characters.length > CHARACTERS_SHOWN}<p class="meta">and {characters.length - CHARACTERS_SHOWN} more</p>{/if}
+    </section>
+  {/if}
+  {#if places.length}
+    <section aria-label="Places">
+      <h3>Places</h3>
+      <ul class="chars">
+        {#each places.slice(0, CHARACTERS_SHOWN) as p (p.id)}
+          <li>
+            <a href="#/place/{p.id}">
+              <PlaceAvatar place={p} size={34} />
+              <span class="cname">{p.name}{#if p.kind}<small>{p.kind}</small>{/if}</span>
+            </a>
+          </li>
+        {/each}
+      </ul>
+      {#if places.length > CHARACTERS_SHOWN}<p class="meta">and {places.length - CHARACTERS_SHOWN} more</p>{/if}
     </section>
   {/if}
 {/snippet}

@@ -48,6 +48,10 @@
       const c = library.character(id);
       if (c) for (const n of [c.name, ...c.altNames]) out.push(['character', n]);
     }
+    for (const id of item.placeIds ?? []) {
+      const p = library.place(id);
+      if (p) for (const n of [p.name, ...p.altNames]) out.push(['place', n]);
+    }
     const pub = item.book?.publisherId && L.publishers.get(item.book.publisherId)?.name;
     if (pub) out.push(['publisher', pub]);
     const f = item.fic;

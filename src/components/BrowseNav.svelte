@@ -6,11 +6,11 @@
   const links = [
     { href: '#/library', label: 'All', key: 'library' },
     { href: '#/lists', label: 'Lists', key: 'lists' },
-    ...BROWSE_KINDS.filter((k) => k.kind !== 'fictags').map((k) => ({
-      href: `#/browse/${k.kind}`,
-      label: k.label,
-      key: k.kind,
-    })),
+    ...BROWSE_KINDS.filter((k) => k.kind !== 'fictags').flatMap((k) => [
+      { href: `#/browse/${k.kind}`, label: k.label, key: k.kind as string },
+      // Places have their own pages, next to characters.
+      ...(k.kind === 'characters' ? [{ href: '#/browse/places', label: 'Places', key: 'places' }] : []),
+    ]),
   ];
 </script>
 

@@ -64,8 +64,8 @@ export function characterForTag(characters: Character[], tag: string): Character
   return characters.find((c) => !c.deleted && [c.name, ...c.altNames].some((n) => charKey(n) === key));
 }
 
-/** The picture used as the character's avatar. */
-export function mainImage(c: Character | undefined): ItemImage | undefined {
+/** The picture used as a character's (or place's) avatar: the main one, or the first. */
+export function mainImage(c: { images?: ItemImage[]; mainImageId?: string } | undefined): ItemImage | undefined {
   const imgs = c?.images ?? [];
   return imgs.find((i) => i.id === c?.mainImageId) ?? imgs[0];
 }
