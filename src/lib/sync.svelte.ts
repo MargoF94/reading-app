@@ -12,6 +12,8 @@ export type SyncState = 'off' | 'idle' | 'syncing' | 'error' | 'offline';
 
 const CONFIG_KEY = 'sync-config';
 const LAST_KEY = 'sync-last';
+/** A sync started this long before latest() was asked counts as up to date. */
+const JUST_STARTED_MS = 1500;
 
 class Sync {
   config = $state<SyncConfig | null>(null);
@@ -22,31 +24,53 @@ class Sync {
 
   #changeCounter = 0;
   #running: Promise<void> | null = null;
+  #startedAt = 0; // when the running sync started
   #again = false;
   #holds = 0;
+  #isReady: () => void = () => {};
+  #ready = new Promise<void>((resolve) => (this.#isReady = resolve)); // once init() is done
 
   async init(): Promise<void> {
-    this.config = (await getMeta<SyncConfig>(CONFIG_KEY)) ?? null;
-    this.lastSyncedAt = (await getMeta<string>(LAST_KEY)) ?? null;
-    this.state = this.config ? 'idle' : 'off';
+    try {
+      this.config = (await getMeta<SyncConfig>(CONFIG_KEY)) ?? null;
+      this.lastSyncedAt = (await getMeta<string>(LAST_KEY)) ?? null;
+      this.state = this.config ? 'idle' : 'off';
 
-    library.onChange(() => {
-      this.#changeCounter++;
-      this.pending = true;
-      if (!this.#holds) this.#schedule();
-    });
-    window.addEventListener('online', () => this.run());
-    window.addEventListener('offline', () => {
-      if (this.config) this.state = 'offline';
-    });
-    document.addEventListener('visibilitychange', () => {
-      // Coming back: fetch changes from other devices. Leaving: save now rather than
-      // after the usual delay, in case the tab is about to be closed (whoever holds
-      // syncing back flushes it themselves once their own last changes are saved).
-      if (document.visibilityState === 'visible') void this.run();
-      else if (this.pending && !this.#holds) void this.run();
-    });
-    if (this.config) void this.run();
+      library.onChange(() => {
+        this.#changeCounter++;
+        this.pending = true;
+        if (!this.#holds) this.#schedule();
+      });
+      window.addEventListener('online', () => this.run());
+      window.addEventListener('offline', () => {
+        if (this.config) this.state = 'offline';
+      });
+      document.addEventListener('visibilitychange', () => {
+        // Coming back: fetch changes from other devices. Leaving: save now rather than
+        // after the usual delay, in case the tab is about to be closed (whoever holds
+        // syncing back flushes it themselves once their own last changes are saved).
+        if (document.visibilityState === 'visible') void this.run();
+        else if (this.pending && !this.#holds) void this.run();
+      });
+      if (this.config) void this.run();
+    } finally {
+      this.#isReady();
+    }
+  }
+
+  /**
+   * Resolves once this device has what your other devices had saved by now: after a sync
+   * that started now or later (or a moment before, like the one on coming back to the app).
+   * At once when sync is off; when offline or failing, once that sync gives up.
+   */
+  async latest(): Promise<void> {
+    await this.#ready;
+    if (!this.config) return;
+    if (this.#running && Date.now() - this.#startedAt < JUST_STARTED_MS) return this.#running;
+    const joined = !!this.#running;
+    await this.run();
+    // Joined a sync that had started earlier: the one queued after it has the latest.
+    if (joined && this.#running) await this.#running;
   }
 
   #schedule = debounce(() => {
@@ -90,6 +114,7 @@ class Sync {
       this.#again = true;
       return this.#running;
     }
+    this.#startedAt = Date.now();
     this.#running = this.#sync().finally(() => {
       this.#running = null;
       if (this.#again) {

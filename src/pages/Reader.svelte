@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { onMount, untrack } from 'svelte';
+  import { flushSync, onMount, untrack } from 'svelte';
   import Icon from '../components/Icon.svelte';
   import ReaderContents from '../components/reader/ReaderContents.svelte';
   import ReaderDetails from '../components/reader/ReaderDetails.svelte';
@@ -217,7 +217,10 @@
 
   async function save() {
     const p = pending;
-    if (!p || visiting) return;
+    // Not before this device has caught up with your other devices, nor over another
+    // device's place while it's offered (see "your place elsewhere").
+    if (!p || visiting || !upToDate) return;
+    if (closed ? movedOnElsewhere() : elsewhere) return;
     pending = null;
     const at = nowIso();
     savedHere.add(at);
@@ -273,22 +276,71 @@
   // Your place on another device, or progress logged by hand there, can arrive by sync after
   // the book opened. As on a Kindle, offer to go there (rather than keep reading here and
   // later overwrite it).
+  //
+  // The book opens at once where this device last was, while a sync fetches what your other
+  // devices saved (again whenever you come back to the app). Pages turned meanwhile are saved
+  // only once that's done, and only if no other device moved on: otherwise its place is
+  // offered, and nothing is saved over it until you answer (go there, stay here, read on a
+  // few pages here, or go somewhere yourself). Without this, a device with older data
+  // could put your progress back to where it last was, even to the start of the book.
+
+  /** A sync that takes longer isn't waited for (pages turned are saved as before). */
+  const CATCH_UP_MS = 10_000;
+  let upToDate = false; // this device has caught up since the book opened or you came back
+  let catchUps = 0;
+  let closed = false; // the reader has closed; a save still waiting happens afterwards
+
+  function catchUp() {
+    upToDate = false;
+    const n = ++catchUps;
+    const done = () => {
+      if (n !== catchUps || upToDate) return;
+      upToDate = true;
+      flushSync(); // offers for what arrived are made first
+      void markStarted();
+      void save();
+    };
+    void sync.latest().then(done);
+    setTimeout(done, CATCH_UP_MS);
+  }
 
   let openedAt: string | undefined; // when the place the book opened at was saved
   const savedHere = new Set<string>(); // when places were saved by this reader
   let openedAtLogged: LoggedPlace | undefined; // opened at progress logged by hand
   let elsewhere = $state<{ lead: string; what: string; cfi?: string; place?: LoggedPlace } | null>(null);
+  let offered = ''; // what the offer is for: the place's time, or the progress entry
+  const answered = new Set<string>(); // offers gone there from, or stayed here after
   let turnsSinceOffer = 0;
+
+  function offer(o: NonNullable<typeof elsewhere>, key: string) {
+    if (elsewhere && offered === key) return; // already offered
+    elsewhere = o;
+    offered = key;
+    turnsSinceOffer = 0;
+    pending = null; // pages turned here before it arrived aren't saved over it
+  }
+  function answer() {
+    answered.add(offered);
+    elsewhere = null;
+  }
+
+  /** After the reader closed: whether another device saved a place, or logged progress, since. */
+  function movedOnElsewhere(): boolean {
+    const p = library.item(itemId)?.files?.find((f) => f.id === fileId)?.position;
+    if (p && p.at !== openedAt && !savedHere.has(p.at) && !answered.has(p.at)) return true;
+    return latestKey() !== seenEntry;
+  }
 
   $effect(() => {
     const p = stored?.position;
-    if (phase !== 'reading' || visiting || !p || p.at === openedAt || savedHere.has(p.at)) return;
+    if (phase !== 'reading' || visiting || !p || p.at === openedAt || savedHere.has(p.at) || answered.has(p.at)) return;
     const here = untrack(() => loc.fraction);
-    elsewhere =
-      Math.abs(p.fraction - here) >= 0.002
-        ? { lead: 'On another device you were at', what: `${percentOf(p.fraction)}%`, cfi: p.cfi }
-        : null;
-    turnsSinceOffer = 0;
+    if (Math.abs(p.fraction - here) >= 0.002) offer({ lead: 'On another device you were at', what: `${percentOf(p.fraction)}%`, cfi: p.cfi }, p.at);
+    else {
+      // Already there.
+      answered.add(p.at);
+      elsewhere = null;
+    }
   });
 
   // The latest progress entry as last seen here: when the book opened, or after this reader
@@ -310,14 +362,13 @@
     // Another device's reader logs as it reads; its place, offered above, says more.
     const theirs = untrack(() => stored?.position);
     if (theirs && theirs.at !== openedAt && !savedHere.has(theirs.at) && Math.abs(theirs.fraction - place.fraction) < 0.01) return;
-    elsewhere = { lead: 'You logged', what: place.label, place };
-    turnsSinceOffer = 0;
+    offer({ lead: 'You logged', what: place.label, place }, key);
   });
 
   function goElsewhere() {
     const e = elsewhere;
     if (!e) return;
-    elsewhere = null;
+    answer();
     if (e.cfi) return go(e.cfi);
     if (e.place) goToPlace(e.place);
   }
@@ -332,7 +383,11 @@
     controls = false;
   }
 
+  // Once the book is open and this device has caught up (another device may have started it already).
+  let startChecked = false;
   async function markStarted() {
+    if (startChecked || !upToDate || phase !== 'reading') return;
+    startChecked = true;
     const it = library.item(itemId);
     // Not started (or only read in another edition): reading this one starts it.
     const status = library.status(itemId);
@@ -458,7 +513,7 @@
           pending = { cfi: m.cfi, fraction: m.fraction, end: !!m.end };
           saveSoon();
           uploadWhenPaused();
-          if (elsewhere && ++turnsSinceOffer >= 3) elsewhere = null;
+          if (elsewhere && ++turnsSinceOffer >= 3) answer(); // reading on here
         }
         break;
       case 'annotation':
@@ -554,6 +609,8 @@
   // "Back to …" after jumping (contents, slider, search, bookmarks), like a Kindle.
   let jumpBack = $state<{ cfi: string; label: string } | null>(null);
   function rememberJump() {
+    // Going somewhere yourself answers an offer to go to another device's place.
+    if (elsewhere) answer();
     if (!lastCfi) return;
     jumpBack = { cfi: lastCfi, label: loc.location ? loc.location.current.toLocaleString('en-US') : `${percent}%` };
   }
@@ -684,14 +741,19 @@
     // when you close the book, leave the app or stop for a minute: each upload sends the whole
     // library, which costs battery. Computers upload after each page, as elsewhere in the app.
     const releaseSync = matchMedia('(pointer: coarse)').matches ? sync.hold() : () => {};
-    // Fetch the latest from other devices (a newer place is offered once it arrives).
-    void sync.run();
+    // Fetch the latest from other devices (a newer place is offered once it arrives), and
+    // again on coming back to the app.
+    catchUp();
     const flush = () => {
       if (document.visibilityState === 'hidden') uploadNow();
       else activity();
     };
+    const back = () => {
+      if (document.visibilityState === 'visible') catchUp();
+    };
     const timer = setInterval(tick, TICK_MS);
     document.addEventListener('visibilitychange', flush);
+    document.addEventListener('visibilitychange', back);
     window.addEventListener('pagehide', flush);
 
     void (async () => {
@@ -723,10 +785,13 @@
       html.style.backgroundColor = '';
       document.body.style.backgroundColor = '';
       document.removeEventListener('visibilitychange', flush);
+      document.removeEventListener('visibilitychange', back);
       window.removeEventListener('pagehide', flush);
       clearInterval(timer);
       clearTimeout(pauseTimer);
       tick();
+      // Pages turned before this device caught up are saved once it has (see catchUp).
+      closed = true;
       void Promise.all([saveTime(), save()]).finally(releaseSync);
     };
   });
@@ -880,7 +945,7 @@
     <div class="elsewhere" role="status">
       <span>{elsewhere.lead} <strong>{elsewhere.what}</strong>.</span>
       <button type="button" class="btn primary small" onclick={goElsewhere}>Go there</button>
-      <button type="button" class="btn ghost icon small" aria-label="Stay here" onclick={() => (elsewhere = null)}>
+      <button type="button" class="btn ghost icon small" aria-label="Stay here" onclick={answer}>
         <Icon name="close" size={16} />
       </button>
     </div>
