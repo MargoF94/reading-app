@@ -205,6 +205,8 @@
       openedAtLogged = logged;
       if (old) jumpBack = { cfi: old.cfi, label: `${percentOf(old.fraction)}%` };
     }
+    // Opened at a quote or an event: back to your own place.
+    if (at && old) jumpBack = { cfi: old.cfi, label: `${percentOf(old.fraction)}%` };
     const start = logged && { fraction: logged.fraction, chaptersRead: logged.chaptersRead, chapters: logged.chapters };
     if (customFont) post({ type: 'font', file: customFont.blob });
     post({ type: 'open', file, cfi: at ?? (logged ? undefined : old?.cfi), start, prefs: $state.snapshot(prefs) });
@@ -212,8 +214,10 @@
 
   // ---- saving where you are ----
 
-  // Opened from a saved quote: a look at that page, which doesn't move your place or progress.
-  const visiting = !!router.route.query.get('at');
+  // Opened at a saved quote or a timeline event: having a look there doesn't move your place
+  // or progress. Reading on from there (turning or going to another page) is reading, saved as
+  // usual; "Back to …" goes to where you were.
+  let visiting = $state(!!router.route.query.get('at'));
 
   async function save() {
     const p = pending;
@@ -490,10 +494,11 @@
         if (openedAtLogged) toasts.show(`Opened where you logged your progress (${openedAtLogged.label}).`);
         openedAtLogged = undefined; // the book is opened again when Japanese text changes direction
         break;
-      case 'relocate':
+      case 'relocate': {
         // A jump (contents, slider, link) ends the session so it doesn't count as reading speed.
         if (session && Math.abs(m.fraction - (session.to ?? m.fraction)) > 0.05) endSession();
         activity();
+        const before = loc.pageCfi;
         loc = {
           fraction: m.fraction,
           chapter: m.chapter,
@@ -510,12 +515,15 @@
         // Only pages you turned to are saved: reopening at an old place mustn't overwrite a
         // newer one from another device.
         if (m.moved) {
+          // Opened at a quote or an event, and now on another page: reading, not just a look.
+          if (visiting && m.pageCfi !== before) visiting = false;
           pending = { cfi: m.cfi, fraction: m.fraction, end: !!m.end };
           saveSoon();
           uploadWhenPaused();
           if (elsewhere && ++turnsSinceOffer >= 3) answer(); // reading on here
         }
         break;
+      }
       case 'annotation':
         shownQuote = bookQuotes.find((q) => q.cfi === m.cfi) ?? null;
         shownWord = null;
