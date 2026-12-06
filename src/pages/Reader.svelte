@@ -15,6 +15,8 @@
     chapterTarget,
     cleanPrefs,
     DEFAULT_PREFS,
+    keepQuickPrefs,
+    quickPrefs,
     entryPlace,
     FOOTER_ORDER,
     loggedPlace,
@@ -55,7 +57,12 @@
   let frame: HTMLIFrameElement | undefined = $state();
   let phase = $state<'loading' | 'downloading' | 'opening' | 'reading' | 'error'>('loading');
   let error = $state('');
-  let prefs = $state<ReaderPrefs>({ ...DEFAULT_PREFS });
+  // Your settings: from the quick copy at once, then from the saved ones. Until either is
+  // known, the reader leaves the page and the top of the screen their own colours, rather
+  // than painting them the stand-in white theme first (an iPhone can keep that colour).
+  const quick = quickPrefs();
+  let prefs = $state<ReaderPrefs>(quick ?? { ...DEFAULT_PREFS });
+  let prefsKnown = $state(!!quick);
   let controls = $state(false);
   let contentsTab = $state<'chapters' | 'quotes' | 'search'>('chapters');
 
@@ -580,6 +587,7 @@
     prefs = p;
     post({ type: 'prefs', prefs: $state.snapshot(prefs) });
     savePrefs($state.snapshot(prefs));
+    keepQuickPrefs($state.snapshot(prefs));
   }
 
   function go(target: string) {
@@ -682,6 +690,8 @@
       prefs = cleanPrefs(await getMeta(PREFS_KEY));
       customFont = (await getMeta<{ name: string; blob: Blob } | null>(FONT_KEY)) ?? null;
       if (prefs.font === 'custom' && !customFont) prefs = { ...prefs, font: 'literata' };
+      keepQuickPrefs($state.snapshot(prefs));
+      prefsKnown = true;
       if (!stored) {
         phase = 'error';
         error = 'This file isn’t in your library any more.';
@@ -713,9 +723,24 @@
     };
   });
 
-  // The browser's bars match the page colour.
+  // The browser's bars match the page colour (once your theme is known).
   $effect(() => {
-    setTopColor(colors.bg);
+    if (prefsKnown) setTopColor(colors.bg);
+  });
+
+  // Back in the app (from another app, or the phone waking up): the colour is set again, in
+  // case the phone kept an older one meanwhile.
+  $effect(() => {
+    if (!prefsKnown) return;
+    const again = () => {
+      if (document.visibilityState === 'visible') setTopColor(colors.bg);
+    };
+    document.addEventListener('visibilitychange', again);
+    window.addEventListener('pageshow', again);
+    return () => {
+      document.removeEventListener('visibilitychange', again);
+      window.removeEventListener('pageshow', again);
+    };
   });
 
   // Searches are cleared from the pages when the contents sheet closes.
@@ -763,8 +788,8 @@
   class:col={!!wideLayout}
   class:details-right={wideLayout === 'details-right'}
   class:details-sides={wideLayout === 'details-sides'}
-  style:--rbg={colors.bg}
-  style:--rfg={colors.fg}
+  style:--rbg={prefsKnown ? colors.bg : undefined}
+  style:--rfg={prefsKnown ? colors.fg : undefined}
   role="application"
   aria-label="Reader: {item?.title ?? 'book'}"
 >

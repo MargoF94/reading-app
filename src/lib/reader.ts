@@ -57,6 +57,30 @@ export const PREF_LIMITS = {
 const clamp = (v: unknown, { min, max }: { min: number; max: number }, d: number) =>
   typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : d;
 
+const QUICK_PREFS = 'reading-app:reader-prefs';
+
+/**
+ * The reader settings last used on this device, from a copy that can be read at once (the
+ * saved ones load a moment after a book opens), so a book opens in your theme straight away:
+ * no white flash, and the top of the screen gets the right colour from the start.
+ */
+export function quickPrefs(): ReaderPrefs | undefined {
+  try {
+    const raw = localStorage.getItem(QUICK_PREFS);
+    return raw ? cleanPrefs(JSON.parse(raw)) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function keepQuickPrefs(p: ReaderPrefs): void {
+  try {
+    localStorage.setItem(QUICK_PREFS, JSON.stringify(p));
+  } catch {
+    /* storage blocked: the saved settings still load, a moment later */
+  }
+}
+
 /** Saved settings, with anything missing or out of range replaced by the default. */
 export function cleanPrefs(raw: unknown): ReaderPrefs {
   const p = (raw && typeof raw === 'object' ? raw : {}) as Partial<Record<keyof ReaderPrefs, unknown>>;
