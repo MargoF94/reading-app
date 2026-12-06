@@ -8,6 +8,7 @@ import { emptyCollections, mergeCollections } from './merge';
 import { characterIndex } from './characters';
 import { withoutLinksTo } from './connections';
 import { withoutPlace } from './places';
+import { timelinesWithout } from './timelines';
 import { pinnedItems, unpinsOn } from './pins';
 import { readerProgress } from './reader';
 import { itemStatus, sortReadings, transition } from './reading';
@@ -33,6 +34,7 @@ import type {
   ReadingTime,
   Character,
   Place,
+  Timeline,
   StoredFile,
 } from './types';
 import { collator, newId, normalize, nowIso, today } from './util';
@@ -91,6 +93,9 @@ class Library {
 
   /** Characters with a page (records), by name. */
   characters = $derived(this.data.characters.filter((c) => !c.deleted).sort((a, b) => collator.compare(a.name, b.name)));
+
+  /** Timelines (events in order, for series and books), by name. */
+  timelines = $derived(this.data.timelines.filter((t) => !t.deleted).sort((a, b) => collator.compare(a.name, b.name)));
 
   /** Places (countries, kingdoms, castles…), by name. */
   places = $derived(this.data.places.filter((p) => !p.deleted).sort((a, b) => collator.compare(a.name, b.name)));
@@ -292,6 +297,9 @@ class Library {
     await this.remove('quotes', this.quotesFor(item.id));
     await this.remove('readingTime', this.timeFor(item.id));
     await this.remove('schedule', this.schedule.filter((s) => s.itemId === item.id));
+    // Timelines keep its events, without the book.
+    const timelines = timelinesWithout(this.timelines, { itemId: item.id });
+    if (timelines.length) await this.put('timelines', timelines);
     await this.remove('items', [item]);
     await discardCover(item.coverUrl);
     for (const img of item.images ?? []) await discardCover(img.url);
@@ -463,9 +471,11 @@ class Library {
       .filter((i) => i.characterIds?.includes(c.id))
       .map((i) => ({ ...i, characterIds: i.characterIds!.filter((x) => x !== c.id) }));
     if (changed.length) await this.put('items', changed);
-    // Other characters' connections to this one go too.
+    // Other characters' connections to this one go too, and timelines' events let them go.
     const linked = withoutLinksTo(this.characters, c.id);
     if (linked.length) await this.put('characters', linked);
+    const timelines = timelinesWithout(this.timelines, { characterId: c.id });
+    if (timelines.length) await this.put('timelines', timelines);
     await this.remove('characters', [c]);
     for (const img of c.images ?? []) await discardCover(img.url);
   }
@@ -493,8 +503,31 @@ class Library {
     if (changed.places.length) await this.put('places', changed.places);
     if (changed.characters.length) await this.put('characters', changed.characters);
     if (changed.items.length) await this.put('items', changed.items);
+    const timelines = timelinesWithout(this.timelines, { placeId: p.id });
+    if (timelines.length) await this.put('timelines', timelines);
     await this.remove('places', [p]);
     for (const img of p.images ?? []) await discardCover(img.url);
+  }
+
+  // ---- timelines --------------------------------------------------------------
+
+  timeline(id: string): Timeline | undefined {
+    return this.timelines.find((t) => t.id === id);
+  }
+
+  async createTimeline(name: string, fields: Partial<Omit<Timeline, 'id' | 'name'>> = {}): Promise<Timeline> {
+    const now = nowIso();
+    const t: Timeline = { events: [], ...fields, id: newId(), createdAt: now, updatedAt: now, name: name.trim() };
+    await this.put('timelines', [t]);
+    return t;
+  }
+
+  async saveTimeline(t: Timeline): Promise<void> {
+    await this.put('timelines', [t]);
+  }
+
+  async deleteTimeline(t: Timeline): Promise<void> {
+    await this.remove('timelines', [t]);
   }
 
   // ---- reading time ---------------------------------------------------------

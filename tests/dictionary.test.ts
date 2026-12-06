@@ -88,9 +88,9 @@ describe('dictionary', () => {
     const c = emptyCollections();
     c.vocabulary.push({ id: 'w', createdAt: 'a', updatedAt: 'a', itemId: 'i', word: 'x', senses: [{ text: 'y' }] });
     const file = toLibraryFile(c, 'now');
-    expect(file.schema).toBe(8);
+    expect(file.schema).toBe(9);
     expect(parseLibraryFile(JSON.stringify(file)).vocabulary).toHaveLength(1);
     expect(parseLibraryFile(JSON.stringify({ app: 'reading-app', schema: 1, items: [] })).vocabulary).toEqual([]);
-    expect(() => parseLibraryFile(JSON.stringify({ app: 'reading-app', schema: 9 }))).toThrow();
+    expect(() => parseLibraryFile(JSON.stringify({ app: 'reading-app', schema: 10 }))).toThrow();
   });
 });

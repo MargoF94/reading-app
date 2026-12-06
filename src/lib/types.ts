@@ -243,6 +243,33 @@ export interface Place extends NamedRecord {
   mainImageId?: string;
 }
 
+/** A timeline: events in the order they happen, for a series or books (or on its own). See lib/timelines.ts. */
+export interface Timeline extends NamedRecord {
+  description?: string;
+  /** Shown with these series and books, and in the reader for them. */
+  seriesIds?: string[];
+  itemIds?: string[];
+  events: TimelineEvent[];
+}
+
+/** Something that happens: when, who, where, and where in a book it's told. */
+export interface TimelineEvent {
+  id: string;
+  title: string;
+  /** When, in the story's own terms: "Year 298", "16 years before the story". */
+  when?: string;
+  note?: string;
+  characterIds?: string[];
+  placeIds?: string[];
+  /** The book it's in and where ("Chapter 3"); added in the reader, the place in the EPUB too. */
+  itemId?: string;
+  where?: string;
+  fileId?: string;
+  cfi?: string;
+  /** Its place in the timeline: events are shown in this order. */
+  order: number;
+}
+
 /** A character's tie to a place: "lives in Dragon's Keep", "was born at the Red Keep 16 years ago". */
 export interface PlaceLink {
   id: string;
@@ -444,6 +471,7 @@ export interface Collections {
   readingTime: ReadingTime[];
   characters: Character[];
   places: Place[];
+  timelines: Timeline[];
 }
 
 export type CollectionName = keyof Collections;
@@ -465,12 +493,13 @@ export const COLLECTION_NAMES: CollectionName[] = [
   'readingTime',
   'characters',
   'places',
+  'timelines',
 ];
 
 /** Shape of library.json. */
 export interface LibraryFile extends Collections {
   app: 'reading-app';
-  /** 2 added `vocabulary`, 3 `schedule`, 4 `quotes`, 5 `readingTime`, 6 `characters`, 7 the `manga` type, 8 `places`; older app versions refuse newer files instead of dropping data. */
-  schema: 8;
+  /** 2 added `vocabulary`, 3 `schedule`, 4 `quotes`, 5 `readingTime`, 6 `characters`, 7 the `manga` type, 8 `places`, 9 `timelines`; older app versions refuse newer files instead of dropping data. */
+  schema: 9;
   savedAt: string;
 }

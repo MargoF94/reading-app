@@ -5,6 +5,7 @@
   import PictureGallery from '../components/images/PictureGallery.svelte';
   import PlaceAvatar from '../components/places/PlaceAvatar.svelte';
   import PlacePicker from '../components/places/PlacePicker.svelte';
+  import EventsAbout from '../components/timelines/EventsAbout.svelte';
   import { characterHref, splitNames } from '../lib/characters';
   import { STATUS_LABEL, TYPE_LABEL } from '../lib/constants';
   import { PLACE_KINDS, placeLine, placesAround, placesWithin, tieAfter, tiesAt } from '../lib/places';
@@ -200,6 +201,8 @@
     {/if}
   </section>
 
+  <div class="block-events"><EventsAbout test={(e) => !!e.placeIds?.some((p) => within.has(p))} /></div>
+
   <PictureGallery
     images={place.images ?? []}
     ownerId="place-{place.id}"
@@ -293,7 +296,12 @@
   }
 
   /* The picture gallery between the sections. */
-  .block + :global(section) {
+  .block + :global(section),
+  .block-events + :global(section) {
+    margin-top: 1.5rem;
+  }
+
+  .block-events:has(:global(section)) {
     margin-top: 1.5rem;
   }
 

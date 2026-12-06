@@ -8,8 +8,13 @@
     { href: '#/lists', label: 'Lists', key: 'lists' },
     ...BROWSE_KINDS.filter((k) => k.kind !== 'fictags').flatMap((k) => [
       { href: `#/browse/${k.kind}`, label: k.label, key: k.kind as string },
-      // Places have their own pages, next to characters.
-      ...(k.kind === 'characters' ? [{ href: '#/browse/places', label: 'Places', key: 'places' }] : []),
+      // Places and timelines have their own pages, next to characters.
+      ...(k.kind === 'characters'
+        ? [
+            { href: '#/browse/places', label: 'Places', key: 'places' },
+            { href: '#/browse/timelines', label: 'Timelines', key: 'timelines' },
+          ]
+        : []),
     ]),
   ];
 </script>

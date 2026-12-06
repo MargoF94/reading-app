@@ -2,6 +2,7 @@
   import CharacterAvatar from '../components/characters/CharacterAvatar.svelte';
   import CharacterConnections from '../components/characters/CharacterConnections.svelte';
   import CharacterPlaces from '../components/places/CharacterPlaces.svelte';
+  import EventsAbout from '../components/timelines/EventsAbout.svelte';
   import Cover from '../components/Cover.svelte';
   import Icon from '../components/Icon.svelte';
   import PictureGallery from '../components/images/PictureGallery.svelte';
@@ -125,6 +126,11 @@
 
   <CharacterPlaces character={record} {name} {ensure} />
 
+  {#if record}
+    {@const cid = record.id}
+    <EventsAbout test={(e) => !!e.characterIds?.includes(cid)} />
+  {/if}
+
   <PictureGallery
     images={record?.images ?? []}
     ownerId={record ? `char-${record.id}` : 'char'}
@@ -215,7 +221,8 @@
   .hero + :global(section),
   .note + :global(section),
   :global(section.connections) + :global(section),
-  :global(section.places) + :global(section) {
+  :global(section.places) + :global(section),
+  :global(section.events-about) + :global(section) {
     margin-top: 1.4rem;
   }
 

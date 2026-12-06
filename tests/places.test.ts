@@ -108,7 +108,7 @@ describe('places in the library file', () => {
     const { parseLibraryFile, toLibraryFile, emptyCollections } = await import('../src/lib/merge');
     const c = { ...emptyCollections(), places: [place('w', 'Westmark')] };
     const file = toLibraryFile(c, t);
-    expect(file.schema).toBe(8);
+    expect(file.schema).toBe(9);
     expect(parseLibraryFile(JSON.stringify(file)).places.map((p) => p.name)).toEqual(['Westmark']);
     expect(parseLibraryFile(JSON.stringify({ app: 'reading-app', schema: 7, items: [] })).places).toEqual([]);
   });

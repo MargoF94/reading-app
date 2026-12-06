@@ -42,8 +42,9 @@ class ReadingDb extends Dexie {
     this.version(5).stores({ ...without('readingTime', 'characters'), coverFiles: 'path' }); // + quotes
     this.version(6).stores({ ...without('readingTime', 'characters'), coverFiles: 'path', deviceFiles: 'path' }); // + EPUBs kept for the reader
     this.version(7).stores({ ...without('characters'), coverFiles: 'path', deviceFiles: 'path' }); // + readingTime
-    this.version(8).stores({ ...without('places'), coverFiles: 'path', deviceFiles: 'path' }); // + characters
-    this.version(9).stores({ ...schema, coverFiles: 'path', deviceFiles: 'path' }); // + places
+    this.version(8).stores({ ...without('places', 'timelines'), coverFiles: 'path', deviceFiles: 'path' }); // + characters
+    this.version(9).stores({ ...without('timelines'), coverFiles: 'path', deviceFiles: 'path' }); // + places
+    this.version(10).stores({ ...schema, coverFiles: 'path', deviceFiles: 'path' }); // + timelines
   }
 
   table_(name: keyof Collections): Table<BaseRecord, string> {

@@ -14,6 +14,7 @@
   import ItemImages from '../components/images/ItemImages.svelte';
   import ItemCharacters from '../components/characters/ItemCharacters.svelte';
   import ItemPlaces from '../components/places/ItemPlaces.svelte';
+  import ItemTimelines from '../components/timelines/ItemTimelines.svelte';
   import CharacterAvatar from '../components/characters/CharacterAvatar.svelte';
   import { characterForTag, characterHref, tagName } from '../lib/characters';
   import { deleteItemFile } from '../lib/itemFiles';
@@ -270,6 +271,7 @@
 
         {#if isBookLike(item.type)}<ItemCharacters {item} />{/if}
         <ItemPlaces {item} />
+        <ItemTimelines {item} />
 
         {#if item.fic?.url}
           <p><a href={item.fic.url} target="_blank" rel="noopener noreferrer">Open on AO3 <Icon name="external" size={14} /></a></p>

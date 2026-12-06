@@ -8,6 +8,7 @@
   import type { Character, Item, Place, Quote, VocabWord } from '../../lib/types';
   import { today } from '../../lib/util';
   import Cover from '../Cover.svelte';
+  import { eventsWhere, timelinesFor } from '../../lib/timelines';
   import CharacterAvatar from '../characters/CharacterAvatar.svelte';
   import PlaceAvatar from '../places/PlaceAvatar.svelte';
 
@@ -27,6 +28,7 @@
     ongo,
     onword,
     onallquotes,
+    ontimeline,
   }: {
     item: Item;
     fileId: string;
@@ -40,7 +42,14 @@
     ongo: (target: string) => void;
     onword: (w: VocabWord) => void;
     onallquotes: () => void;
+    /** Opens the book's timeline. */
+    ontimeline: () => void;
   } = $props();
+
+  // The book's timeline: the events told in this book, in order.
+  const bookTimelines = $derived(timelinesFor(item, library.timelines));
+  const bookEvents = $derived(eventsWhere(bookTimelines, (e) => e.itemId === item.id));
+  const EVENTS_SHOWN = 8;
 
   const QUOTES_SHOWN = 4;
   const WORDS_SHOWN = 24;
@@ -185,6 +194,40 @@
   {/if}
 {/snippet}
 
+{#snippet timeline()}
+  {#if bookTimelines.length}
+    <section aria-label="Timeline">
+      <h3>Timeline</h3>
+      {#if bookEvents.length}
+        <ol class="tl">
+          {#each bookEvents.slice(0, EVENTS_SHOWN) as { timeline: t, event: e } (`${t.id}:${e.id}`)}
+            <li>
+              {#if e.fileId === fileId && e.cfi}
+                {@const at = e.cfi}
+                <button type="button" class="ev" onclick={() => ongo(at)}>
+                  {#if e.when}<small class="when">{e.when}</small>{/if}
+                  <span>{e.title}</span>
+                  {#if e.where}<small>{e.where}</small>{/if}
+                </button>
+              {:else}
+                <div class="ev">
+                  {#if e.when}<small class="when">{e.when}</small>{/if}
+                  <span>{e.title}</span>
+                  {#if e.where}<small>{e.where}</small>{/if}
+                </div>
+              {/if}
+            </li>
+          {/each}
+        </ol>
+        {#if bookEvents.length > EVENTS_SHOWN}<p class="meta">and {bookEvents.length - EVENTS_SHOWN} more</p>{/if}
+      {:else}
+        <p class="meta">No events in this book yet.</p>
+      {/if}
+      <button type="button" class="more" onclick={ontimeline}>Open the timeline</button>
+    </section>
+  {/if}
+{/snippet}
+
 {#snippet saved()}
   {#if quotes.length || words.length}
     <section aria-label="Saved from this book">
@@ -229,7 +272,7 @@
     {@render book()}
     <div class="two">
       <div>{@render progress()}{@render contents()}</div>
-      <div>{@render people()}{@render saved()}{@render notes()}</div>
+      <div>{@render people()}{@render timeline()}{@render saved()}{@render notes()}</div>
     </div>
   {:else if part === 'left'}
     {@render book()}
@@ -238,6 +281,7 @@
   {:else}
     {@render contents()}
     {@render people()}
+    {@render timeline()}
     {@render saved()}
   {/if}
 </div>
@@ -477,6 +521,60 @@
     margin-top: 0.2rem;
     color: var(--soft);
     font-size: 0.75rem;
+  }
+
+  /* The timeline: events down a line, each with a dot. */
+  .tl {
+    list-style: none;
+    margin: 0 0 0.6rem 0.3rem;
+    padding: 0;
+    border-left: 2px solid var(--line);
+  }
+
+  .ev {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    padding: 0.15rem 0 0.6rem 0.8rem;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+  }
+
+  .ev::before {
+    content: '';
+    position: absolute;
+    left: -6px;
+    top: 0.45rem;
+    width: 10px;
+    height: 10px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 2px solid var(--soft);
+    background: var(--rbg);
+  }
+
+  button.ev {
+    cursor: pointer;
+  }
+
+  button.ev:hover span {
+    text-decoration: underline;
+  }
+
+  .ev small {
+    color: var(--soft);
+    font-size: 0.78rem;
+  }
+
+  .ev .when {
+    font-weight: 650;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+    font-size: 0.7rem;
   }
 
   .more {

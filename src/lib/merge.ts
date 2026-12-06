@@ -18,6 +18,7 @@ export function emptyCollections(): Collections {
     readingTime: [],
     characters: [],
     places: [],
+    timelines: [],
   };
 }
 
@@ -59,7 +60,7 @@ function sortKeys(value: unknown): unknown {
 
 export function toLibraryFile(c: Collections, savedAt: string): LibraryFile {
   const sorted = mergeCollections(c, emptyCollections());
-  return { app: 'reading-app', schema: 8, savedAt, ...sorted };
+  return { app: 'reading-app', schema: 9, savedAt, ...sorted };
 }
 
 /** Accepts library.json (or an exported backup) and returns its collections. */
@@ -68,7 +69,7 @@ export function parseLibraryFile(text: string): Collections {
   if (!data || typeof data !== 'object' || data.app !== 'reading-app') {
     throw new Error('This file is not a Reading Log library.');
   }
-  if (data.schema > 8) {
+  if (data.schema > 9) {
     throw new Error('This library was saved by a newer version of the app. Reload the page to update.');
   }
   const out = emptyCollections();

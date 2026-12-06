@@ -5,6 +5,7 @@
   import ReaderDetails from '../components/reader/ReaderDetails.svelte';
   import ReaderSettings from '../components/reader/ReaderSettings.svelte';
   import ReaderSheet from '../components/reader/ReaderSheet.svelte';
+  import ReaderTimeline from '../components/reader/ReaderTimeline.svelte';
   import QuoteForm from '../components/quotes/QuoteForm.svelte';
   import WordEntry from '../components/vocab/WordEntry.svelte';
   import WordForm from '../components/vocab/WordForm.svelte';
@@ -69,7 +70,7 @@
   // Wide screens: the book's two columns, or one phone-width column with the book's details beside it.
   let winWidth = $state(window.innerWidth);
   const wideLayout = $derived(winWidth >= WIDE_MIN_WIDTH && prefs.wide !== 'columns' ? prefs.wide : null);
-  let sheet = $state<null | 'settings' | 'contents' | 'quote' | 'word' | 'edit-quote' | 'edit-word'>(null);
+  let sheet = $state<null | 'settings' | 'contents' | 'quote' | 'word' | 'edit-quote' | 'edit-word' | 'timeline'>(null);
   // Text selected in the book, to save as a quote or look up as a word.
   let selection = $state<{ text: string; cfi?: string; sentence?: string } | null>(null);
   const word = $derived(selection ? selectedWord(selection.text) : undefined);
@@ -608,6 +609,13 @@
     sheet = null;
   }
 
+  // The timeline, with the spot you're reading when it opens (for adding an event there).
+  let timelineHere = $state<{ cfi?: string; where?: string }>({});
+  function openTimeline() {
+    timelineHere = { cfi: loc.pageCfi ?? (lastCfi || undefined), where: quoteLocation(loc.chapter, loc.fraction) };
+    sheet = 'timeline';
+  }
+
   // While a menu (or a tapped quote) is open the page is covered, so a tap on it closes
   // the menu and goes back to reading instead of turning the page. On a phone with the
   // keyboard up, the first tap only puts the keyboard away, so nothing typed is lost.
@@ -778,6 +786,7 @@
         contentsTab = 'quotes';
         sheet = 'contents';
       }}
+      ontimeline={openTimeline}
     />
   {/if}
 {/snippet}
@@ -905,6 +914,15 @@
         <button type="button" class="btn ghost icon" aria-label="Contents" onclick={() => { contentsTab = 'chapters'; sheet = 'contents'; }}>
           <Icon name="list" size={22} />
         </button>
+        <button
+          type="button"
+          class="btn ghost icon"
+          aria-label="Timeline"
+          aria-expanded={sheet === 'timeline'}
+          onclick={() => (sheet === 'timeline' ? closeSheet() : openTimeline())}
+        >
+          <Icon name="timeline" size={22} />
+        </button>
       {/if}
       <span class="spacer"></span>
       {#if phase === 'reading'}
@@ -1022,6 +1040,10 @@
   {:else if sheet === 'edit-quote' && item && editingQuote}
     <ReaderSheet title="Edit quote" onclose={closeSheet}>
       <QuoteForm {item} quote={editingQuote} onclose={closeSheet} onsaved={() => toasts.show('Quote saved.')} />
+    </ReaderSheet>
+  {:else if sheet === 'timeline' && item}
+    <ReaderSheet title="Timeline" onclose={closeSheet}>
+      <ReaderTimeline {item} {fileId} here={timelineHere} ongo={go} />
     </ReaderSheet>
   {:else if sheet === 'edit-word' && item && editingWord}
     <ReaderSheet title="Edit word" onclose={closeSheet}>
