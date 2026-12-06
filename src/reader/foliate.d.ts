@@ -16,6 +16,8 @@ declare module 'foliate-js/view.js' {
     fraction: number;
     cfi: string;
     range?: Range;
+    /** The chapter (spine item) shown, by its place in the book. */
+    section?: { current: number; total: number };
     location?: { current: number; next: number; total: number };
     tocItem?: { label?: string; href?: string };
   }

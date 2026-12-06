@@ -36,6 +36,21 @@ let annotationTapped = false;
 let moveReason = ''; // why the page last changed, from the renderer (see open())
 let shown = false; // the book has opened at its first place (so page changes now are moves)
 
+// Where you are: the page last shown because you turned or went there (or the book opened
+// there). The renderer can move the page without you, e.g. on an iPhone around selecting
+// text or saving a quote; reading on from there would save that place as your progress
+// (the start of the chapter, or of the whole book). Such a move is put back instead.
+interface Place {
+  cfi: string;
+  start: string; // the page's first and last positions, as CFIs
+  end: string;
+  index: number; // its chapter (spine item)
+  page: number; // its page in the chapter
+}
+let here: Place | null = null;
+let restoring: Place | null = null; // going back there
+let putBack = false; // the last move away was put back (a second one in a row is let through)
+
 // Fonts: the bundled Literata (its CSS with absolute URLs, for the book's pages) and a
 // font file loaded on this device.
 let literataFaces = '';
@@ -101,6 +116,9 @@ async function open(f: File, cfi: string | undefined, p: ReaderPrefs, start?: St
   view?.remove();
   file = f;
   shown = false;
+  here = null;
+  restoring = null;
+  putBack = false;
   wordMarks.clear();
   const v = document.createElement('foliate-view') as View;
   view = v;
@@ -267,6 +285,15 @@ function tapAt(x: number) {
 }
 
 function onLoad(doc: Document, index: number) {
+  // The page itself getting focus (as an iPhone may do around selecting text) isn't somewhere
+  // to show: the renderer would go to the start of the chapter. Links still get shown.
+  doc.addEventListener(
+    'focusin',
+    (e) => {
+      if (e.target === doc.body || e.target === doc.documentElement) e.stopPropagation();
+    },
+    { capture: true },
+  );
   doc.addEventListener('keydown', onKey);
   doc.addEventListener('selectionchange', () => {
     clearTimeout(selectionTimer);
@@ -316,7 +343,62 @@ function kindleLocation(d: RelocateDetail): { current: number; total: number } |
   return { current: Math.min(total, Math.max(1, Math.ceil(d.fraction * total))), total };
 }
 
+/** The page a move shows, to compare with where you are. */
+function placeOf(d: RelocateDetail): Place | null {
+  const r = view?.renderer;
+  if (!r || !d.cfi || !d.section) return null;
+  try {
+    return { cfi: d.cfi, start: collapse(d.cfi), end: collapse(d.cfi, true), index: d.section.current, page: r.page };
+  } catch {
+    return null;
+  }
+}
+
+/** Whether two pages show some of the same text. */
+const overlaps = (a: Place, b: Place) => a.index === b.index && compare(b.start, a.end) <= 0 && compare(a.start, b.end) <= 0;
+
+/**
+ * Whether the page moved away from where you are without you moving it: laid out again on a
+ * page that shares nothing with yours, or "turned" from somewhere else to a page not next to yours.
+ */
+function strayed(from: Place, to: Place, reason: string): boolean {
+  // Laid out again: still showing some of your page. (In another chapter, it's one being
+  // opened, on its way to where you're going.)
+  if (reason === 'anchor') return to.index === from.index && !overlaps(from, to);
+  // Turned: to the next or previous page (or the blank one between chapters).
+  if (reason === 'page' || reason === 'snap') return to.index !== from.index || Math.abs(to.page - from.page) > 1;
+  return false;
+}
+
+/** Goes back to your page; while a page is still turning that has to wait, so it's tried again. */
+async function restore(target: Place) {
+  const v = view;
+  restoring = target;
+  try {
+    for (let i = 0; i < 10 && v && view === v; i++) {
+      await v.goTo(target.cfi);
+      const now = v.lastLocation && placeOf(v.lastLocation);
+      if (now && overlaps(target, now)) return;
+      await new Promise((r) => setTimeout(r, 150));
+    }
+  } finally {
+    if (view === v) restoring = null;
+  }
+}
+
 function onRelocate(d: RelocateDetail) {
+  const place = placeOf(d);
+  if (restoring) {
+    // Going back to your page: only arriving there is reported.
+    if (!place || !overlaps(restoring, place)) return;
+  } else if (shown && here && place && prefs?.layout !== 'scroll' && strayed(here, place, moveReason) && !putBack) {
+    // Not reported, and put back. If that doesn't work, the next move is let through.
+    putBack = true;
+    void restore(here);
+    return;
+  }
+  putBack = false;
+  if (place) here = place;
   lastRelocate = d;
   const r = view?.renderer;
   let pageCfi: string | undefined;
