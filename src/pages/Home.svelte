@@ -227,7 +227,7 @@
                   {#if x.item}
                     <a class="next-cover" href="#/item/{x.item.id}" tabindex="-1" aria-hidden="true"><Cover item={x.item} width={64} /></a>
                   {:else}
-                    <span class="next-cover ghost" aria-hidden="true">#{x.number}</span>
+                    <span class="next-cover no-cover" aria-hidden="true">#{x.number}</span>
                   {/if}
                   <div class="next-info">
                     <span class="next-series">{library.name('series', x.seriesId)}</span>
@@ -446,7 +446,8 @@
     text-decoration: none;
   }
 
-  .ghost {
+  /* A book not in the library: a dashed outline with its number. */
+  .no-cover {
     aspect-ratio: 2 / 3;
     border: 2px dashed var(--border);
     border-radius: 4px;
