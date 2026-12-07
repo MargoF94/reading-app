@@ -28,6 +28,8 @@
   import Stats from './pages/Stats.svelte';
   import YearInBooks from './pages/YearInBooks.svelte';
   import { kindInfo, type BrowseKind } from './lib/browse';
+  import { backgroundLook, cleanBackground } from './lib/background';
+  import { coverSrc } from './lib/covers';
   import GoodreadsUpdate from './pages/GoodreadsUpdate.svelte';
   import Import from './pages/Import.svelte';
   import ItemForm from './pages/ItemForm.svelte';
@@ -64,6 +66,45 @@
     else document.documentElement.dataset.theme = theme;
   });
 
+  // Dark or light as shown now (the background picture is muted a little differently in each).
+  const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+  let deviceDark = $state(darkQuery.matches);
+  onMount(() => {
+    const changed = () => (deviceDark = darkQuery.matches);
+    darkQuery.addEventListener('change', changed);
+    return () => darkQuery.removeEventListener('change', changed);
+  });
+  const dark = $derived(library.settings.theme === 'dark' || (library.settings.theme !== 'light' && deviceDark));
+
+  // A picture behind the pages (Settings → Background), shown once it's loaded.
+  const background = $derived(cleanBackground(library.settings.background));
+  const look = $derived(background && backgroundLook(background.level, dark));
+  let backgroundSrc = $state<string | null>(null);
+  $effect(() => {
+    const image = background?.image;
+    backgroundSrc = null;
+    if (!image) return;
+    let current = true;
+    void coverSrc(image).then((src) => {
+      if (current) backgroundSrc = src;
+    });
+    return () => {
+      current = false;
+    };
+  });
+  $effect(() => {
+    const root = document.documentElement;
+    if (background && look && backgroundSrc) {
+      root.dataset.bg = background.style;
+      root.dataset.bgTone = dark ? 'dark' : 'light';
+      root.style.setProperty('--bg-glass', `${Math.round(look.glass * 100)}%`);
+    } else {
+      delete root.dataset.bg;
+      delete root.dataset.bgTone;
+      root.style.removeProperty('--bg-glass');
+    }
+  });
+
   // Reveal inline spoilers in reviews on tap / Enter.
   function revealSpoiler(e: Event) {
     const el = (e.target as HTMLElement).closest?.('.spoiler');
@@ -94,6 +135,18 @@
 </script>
 
 <svelte:document onclick={revealSpoiler} onkeydown={revealSpoiler} />
+
+{#if background && look && backgroundSrc}
+  <div
+    class="app-bg"
+    aria-hidden="true"
+    style:background-image={`url("${backgroundSrc}")`}
+    style:--bg-focus={background.focus}
+    style:--bg-saturate={look.saturate}
+    style:--bg-veil={`${Math.round(look.veil * 100)}%`}
+    style:--bg-veil-top={`${Math.round(look.top * 100)}%`}
+  ></div>
+{/if}
 
 <div class="status-strip" aria-hidden="true"></div>
 
@@ -238,6 +291,37 @@
     max-width: 1120px;
     margin: 0 auto;
     padding: calc(0.5rem + var(--sat)) 1rem calc(var(--nav-h) + 1.5rem + env(safe-area-inset-bottom));
+  }
+
+  /* The background picture, behind everything, muted by a veil of the page's own colour
+     (thicker at the top of the screen, for the time, search and settings). */
+  .app-bg {
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-size: cover;
+    background-repeat: no-repeat;
+    background-position: center;
+    filter: saturate(var(--bg-saturate));
+  }
+
+  /* Upright screens show the chosen part of it. */
+  @media (orientation: portrait) {
+    .app-bg {
+      background-position: var(--bg-focus) center;
+    }
+  }
+
+  .app-bg::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--bg) var(--bg-veil-top), transparent) 0,
+      color-mix(in srgb, var(--bg) var(--bg-veil), transparent) 240px
+    );
   }
 
   /* Behind the phone's time and battery (zero height unless the app draws under them). */

@@ -440,6 +440,20 @@ export interface Settings extends BaseRecord {
   coverTint?: boolean;
   /** Home's sections in order, some maybe hidden (unset: the default); see lib/home.ts. */
   homeSections?: { id: string; hidden?: boolean }[];
+  /** A picture behind the app's pages (unset: none); see lib/background.ts. */
+  background?: AppBackground;
+}
+
+/** A picture behind the app's pages, and how it's shown. */
+export interface AppBackground {
+  /** The picture, kept with the library like cover photos ("repo:images/…"). */
+  image: string;
+  /** Behind everything (cards stay solid), or glass cards it shows through. */
+  style: 'behind' | 'glass';
+  /** How muted it is: how much of the page's own colour lies over it. */
+  level: 'faint' | 'soft' | 'medium' | 'strong';
+  /** The part of it an upright screen (a phone) shows. */
+  focus: 'left' | 'center' | 'right';
 }
 
 export interface KindleSettings {

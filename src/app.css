@@ -139,6 +139,39 @@ body {
   overflow-x: hidden;
 }
 
+/* A background picture (Settings → Background, drawn by App): the page's colour moves from the
+   page to behind the picture, and headings right on it get a soft shadow to stay readable. */
+html[data-bg] {
+  background: var(--bg);
+}
+
+html[data-bg] body {
+  background: transparent;
+}
+
+html[data-bg-tone='dark'] :is(h1, h2) {
+  text-shadow: 0 1px 10px rgb(0 0 0 / 0.5);
+}
+
+html[data-bg-tone='light'] :is(h1, h2) {
+  text-shadow: 0 1px 10px rgb(255 255 255 / 0.6);
+}
+
+html[data-bg-tone='dark'] .topbar :is(a, button) {
+  color: var(--text);
+}
+
+/* Glass cards: cards, the tabs and the sidebar let the picture show through, frosted. */
+html[data-bg='glass'] :is(.card, .stat, .tabs, .side) {
+  background: color-mix(in srgb, var(--surface) var(--bg-glass, 68%), transparent) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(1.2);
+  backdrop-filter: blur(16px) saturate(1.2);
+}
+
+html[data-bg='glass'] .btn.small:not(.primary, .ghost) {
+  background: color-mix(in srgb, var(--surface) 40%, transparent);
+}
+
 h1,
 h2,
 h3 {

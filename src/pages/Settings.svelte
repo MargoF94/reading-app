@@ -1,6 +1,7 @@
 <script lang="ts">
   import { MUSIC_STORES, musicStore } from '../lib/appleMusic';
   import { APP_VERSION, checkForUpdate } from '../lib/appUpdate';
+  import BackgroundSettings from '../components/BackgroundSettings.svelte';
   import CoverFinder from '../components/CoverFinder.svelte';
   import KindleSettings from '../components/KindleSettings.svelte';
   import ReminderSettings from '../components/calendar/ReminderSettings.svelte';
@@ -218,6 +219,8 @@
       Colour book pages with their cover’s colour
     </label>
   </section>
+
+  <BackgroundSettings />
 
   <section class="card stack">
     <h2>Reading time</h2>
