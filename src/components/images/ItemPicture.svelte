@@ -1,8 +1,21 @@
 <script lang="ts">
   import { coverSrc } from '../../lib/covers';
+  import { cleanFrame, placement } from '../../lib/iconFrame';
+  import type { IconFrame } from '../../lib/types';
 
   // One picture: uploaded ones load from this device (or the data repo), links load directly.
-  let { url, alt = '', fit = 'cover' }: { url: string; alt?: string; fit?: 'cover' | 'contain' } = $props();
+  // With a frame, it's placed as chosen for an icon (whose box must be positioned and clip it).
+  let {
+    url,
+    alt = '',
+    fit = 'cover',
+    frame = undefined,
+  }: { url: string; alt?: string; fit?: 'cover' | 'contain'; frame?: IconFrame } = $props();
+
+  const place = $derived.by(() => {
+    const f = cleanFrame(frame);
+    return f && placement(f);
+  });
 
   let src = $state<string | null>(null);
   let failed = $state(false);
@@ -23,6 +36,19 @@
 
 {#if failed}
   <span class="missing small muted">Couldn’t load this picture</span>
+{:else if src && place}
+  <img
+    {src}
+    {alt}
+    class="framed"
+    style:width="{place.width}%"
+    style:height="{place.height}%"
+    style:left="{place.left}%"
+    style:top="{place.top}%"
+    loading="lazy"
+    referrerpolicy="no-referrer"
+    onerror={() => (failed = true)}
+  />
 {:else if src}
   <img {src} {alt} class={fit} loading="lazy" referrerpolicy="no-referrer" onerror={() => (failed = true)} />
 {:else}
@@ -42,6 +68,11 @@
 
   img.contain {
     object-fit: contain;
+  }
+
+  img.framed {
+    position: absolute;
+    max-width: none;
   }
 
   .missing {

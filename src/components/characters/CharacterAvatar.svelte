@@ -29,11 +29,12 @@
   style:font-size="{Math.round(size * 0.38)}px"
   aria-hidden="true"
 >
-  {#if img}<ItemPicture url={img.url} />{:else}{initials}{/if}
+  {#if img}<ItemPicture url={img.url} frame={img.icon} />{:else}{initials}{/if}
 </span>
 
 <style>
   .avatar {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -51,7 +52,7 @@
     letter-spacing: 0.02em;
   }
 
-  .avatar :global(img) {
+  .avatar :global(img:not(.framed)) {
     border-radius: 50%;
   }
 </style>

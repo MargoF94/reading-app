@@ -13,11 +13,12 @@
 </script>
 
 <span class="avatar" class:pin={!img} style:width="{size}px" style:height="{size}px" style:--h={hue} aria-hidden="true">
-  {#if img}<ItemPicture url={img.url} />{:else}<Icon name="place" size={Math.round(size * 0.55)} />{/if}
+  {#if img}<ItemPicture url={img.url} frame={img.icon} />{:else}<Icon name="place" size={Math.round(size * 0.55)} />{/if}
 </span>
 
 <style>
   .avatar {
+    position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
@@ -33,7 +34,7 @@
     color: #f1f2f3;
   }
 
-  .avatar :global(img) {
+  .avatar :global(img:not(.framed)) {
     width: 100%;
     height: 100%;
     object-fit: cover;

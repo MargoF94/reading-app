@@ -136,6 +136,20 @@ export interface ItemImage {
   url: string; // "repo:images/…" (uploaded, in the data repo) or an https link
   caption?: string;
   addedAt: string;
+  /** How it fills an icon as the main picture (unset: centred, just filling it). See lib/iconFrame.ts. */
+  icon?: IconFrame;
+}
+
+/**
+ * A picture's framing in a square icon: the point of it at the icon's centre (0–1 across and
+ * down the picture), how far it's zoomed (1: its shorter side just fills the icon), and its
+ * width ÷ height.
+ */
+export interface IconFrame {
+  x: number;
+  y: number;
+  zoom: number;
+  ratio: number;
 }
 
 /** An item's place in a series. */
@@ -318,6 +332,7 @@ export interface Series extends NamedRecord {
   notes?: string; // Markdown, like a book's notes
   /** Pictures kept with the whole series: maps, family trees, character references… */
   images?: ItemImage[];
+  mainImageId?: string; // the picture used as its icon (default: the first)
 }
 
 export interface ListEntry {

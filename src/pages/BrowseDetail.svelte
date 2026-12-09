@@ -5,6 +5,7 @@
   import ItemGrid from '../components/ItemGrid.svelte';
   import Pseudonyms from '../components/Pseudonyms.svelte';
   import SeriesNotes from '../components/SeriesNotes.svelte';
+  import SeriesAvatar from '../components/images/SeriesAvatar.svelte';
   import SeriesImages from '../components/images/SeriesImages.svelte';
   import SeriesCharacters from '../components/characters/SeriesCharacters.svelte';
   import SeriesPlaces from '../components/places/SeriesPlaces.svelte';
@@ -83,8 +84,19 @@
   </button>
 </div>
 
-<p class="kind small muted">{info?.singular}</p>
-<h1>{name || 'Not found'}</h1>
+{#if kind === 'series' && series?.images?.length}
+  <!-- A series with pictures: its main one as its icon. -->
+  <div class="titled">
+    <SeriesAvatar {series} size={72} />
+    <div>
+      <p class="kind small muted">{info?.singular}</p>
+      <h1>{name || 'Not found'}</h1>
+    </div>
+  </div>
+{:else}
+  <p class="kind small muted">{info?.singular}</p>
+  <h1>{name || 'Not found'}</h1>
+{/if}
 {#if kind === 'authors' && (record as Author | undefined)?.altNames?.length}
   <p class="muted alt">Also written as {(record as Author).altNames.join(', ')}</p>
 {/if}
@@ -176,6 +188,17 @@
   h1 {
     margin: 0.1rem 0 0.2rem;
     overflow-wrap: anywhere;
+  }
+
+  .titled {
+    display: flex;
+    align-items: center;
+    gap: 0.9rem;
+    margin-bottom: 0.3rem;
+  }
+
+  .titled > div {
+    min-width: 0;
   }
 
   .alt,

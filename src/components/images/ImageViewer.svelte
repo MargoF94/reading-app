@@ -1,7 +1,8 @@
 <script lang="ts">
   import { isRepoCover } from '../../lib/covers';
-  import type { ItemImage } from '../../lib/types';
+  import type { IconFrame, ItemImage } from '../../lib/types';
   import Icon from '../Icon.svelte';
+  import IconFramer from './IconFramer.svelte';
   import ItemPicture from './ItemPicture.svelte';
 
   // Full-screen picture with its caption; swipe or arrows for the next one.
@@ -15,6 +16,8 @@
     onremove,
     mainId = undefined,
     onsetmain = undefined,
+    onframe = undefined,
+    iconShape = 'round',
   }: {
     images: ItemImage[];
     index: number;
@@ -25,6 +28,9 @@
     onremove: (id: string) => void;
     mainId?: string;
     onsetmain?: (id: string) => void;
+    /** Saves how the main picture fills its icon (zoomed and moved). */
+    onframe?: (id: string, frame: IconFrame) => void | Promise<void>;
+    iconShape?: 'round' | 'rounded';
   } = $props();
 
 
@@ -32,6 +38,8 @@
   const isMain = $derived(!!onsetmain && img.id === (mainId ?? images[0]?.id));
   let editing = $state(false);
   let text = $state('');
+  // Choosing what part of the main picture its icon shows.
+  let framing = $state<ItemImage | null>(null);
   let startX = 0;
 
   const go = (by: number) => {
@@ -43,7 +51,7 @@
   };
 
   function key(e: KeyboardEvent) {
-    if (editing) return;
+    if (editing || framing) return;
     if (e.key === 'Escape') onclose();
     else if (e.key === 'ArrowLeft') go(-1);
     else if (e.key === 'ArrowRight') go(1);
@@ -72,13 +80,21 @@
       {#if !isRepoCover(img.url)}
         <a class="btn ghost icon" href={img.url} target="_blank" rel="noopener noreferrer" aria-label="Open the picture’s website"><Icon name="external" size={20} /></a>
       {/if}
-      {#if onsetmain}
+      {#if onsetmain && isMain && onframe}
+        <button type="button" class="btn ghost small" aria-label="Main picture: adjust its icon" onclick={() => (framing = img)}>
+          ★ Adjust icon
+        </button>
+      {:else if onsetmain}
         <button
           type="button"
           class="btn ghost small"
           aria-pressed={isMain}
           disabled={isMain}
-          onclick={() => onsetmain(img.id)}>{isMain ? '★ Main picture' : '☆ Make main picture'}</button
+          onclick={() => {
+            onsetmain(img.id);
+            // Then choose what part of it the icon shows.
+            if (onframe) framing = img;
+          }}>{isMain ? '★ Main picture' : '☆ Make main picture'}</button
         >
       {/if}
       <button type="button" class="btn ghost icon" aria-label="Remove picture" onclick={() => onremove(img.id)}><Icon name="trash" size={20} /></button>
@@ -126,6 +142,11 @@
     {/if}
   </div>
 </div>
+
+{#if framing && onframe}
+  {@const f = framing}
+  <IconFramer image={f} shape={iconShape} {title} onsave={(frame) => onframe(f.id, frame)} onclose={() => (framing = null)} />
+{/if}
 
 <style>
   .viewer {

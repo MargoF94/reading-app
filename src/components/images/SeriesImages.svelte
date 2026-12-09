@@ -11,13 +11,20 @@
   async function save(images: ItemImage[]) {
     await library.put('series', [{ ...current(), images }]);
   }
+
+  async function setMain(imageId: string) {
+    await library.put('series', [{ ...current(), mainImageId: imageId }]);
+  }
 </script>
 
 <PictureGallery
   images={series.images ?? []}
   ownerId="series-{series.id}"
   title={series.name}
-  empty="Keep pictures with this series, such as maps, family trees or character references. Upload them from your device or add a link."
+  empty="Keep pictures with this series, such as maps, family trees or character references. Upload them from your device or add a link. The main picture is the series’ icon."
   latest={() => current().images ?? []}
   onsave={save}
+  mainId={series.mainImageId}
+  onsetmain={setMain}
+  iconShape="rounded"
 />

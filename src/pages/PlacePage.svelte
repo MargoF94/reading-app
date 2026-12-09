@@ -212,6 +212,7 @@
     onsave={saveImages}
     mainId={place.mainImageId}
     onsetmain={setMain}
+    iconShape="rounded"
   />
 
   <section class="block featured">

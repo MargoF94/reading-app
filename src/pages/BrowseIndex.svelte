@@ -1,6 +1,8 @@
 <script lang="ts">
   import BrowseNav from '../components/BrowseNav.svelte';
-  import { browseIndex, kindInfo, type BrowseKind } from '../lib/browse';
+  import SeriesAvatar from '../components/images/SeriesAvatar.svelte';
+  import { browseIndex, kindInfo, recordOf, type BrowseKind } from '../lib/browse';
+  import type { Series } from '../lib/types';
   import { normalize, plural } from '../lib/util';
 
   let { kind }: { kind: BrowseKind } = $props();
@@ -15,6 +17,9 @@
     const list = q ? entries.filter((e) => normalize(`${e.name} ${e.sub ?? ''} ${e.aka ?? ''}`).includes(q)) : entries;
     return sort === 'count' ? [...list].sort((a, b) => b.count - a.count) : list;
   });
+  // Series with pictures show their icons (and then the others a plain one, so the names line up).
+  const seriesOf = (key: string) => (kind === 'series' ? (recordOf('series', key) as Series | undefined) : undefined);
+  const icons = $derived(kind === 'series' && entries.some((e) => seriesOf(e.key)?.images?.length));
 </script>
 
 <h1>{info?.label ?? 'Browse'}</h1>
@@ -34,7 +39,8 @@
   <ul class="entries">
     {#each shown as e (e.key)}
       <li>
-        <a href="#/browse/{kind}/{encodeURIComponent(e.key)}">
+        <a href="#/browse/{kind}/{encodeURIComponent(e.key)}" class:with-icon={icons}>
+          {#if icons}<SeriesAvatar series={seriesOf(e.key)} size={32} />{/if}
           <span class="name">
             {e.name}
             {#if e.sub}<span class="muted small">· {e.sub}</span>{/if}
@@ -92,8 +98,14 @@
   }
 
   .name {
+    flex: 1;
     min-width: 0;
     overflow-wrap: anywhere;
+  }
+
+  li a.with-icon {
+    align-items: center;
+    gap: 0.75rem;
   }
 
   .counts {

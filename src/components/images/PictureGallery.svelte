@@ -1,7 +1,7 @@
 <script lang="ts">
   import { discardCover, resizeImage, saveRepoImage } from '../../lib/covers';
   import { toasts } from '../../lib/toast.svelte';
-  import type { ItemImage } from '../../lib/types';
+  import type { IconFrame, ItemImage } from '../../lib/types';
   import { newId, nowIso } from '../../lib/util';
   import Icon from '../Icon.svelte';
   import ImageViewer from './ImageViewer.svelte';
@@ -18,6 +18,7 @@
     onsave,
     mainId = undefined,
     onsetmain = undefined,
+    iconShape = 'round',
   }: {
     images: ItemImage[];
     ownerId: string; // used in uploaded file names
@@ -28,6 +29,8 @@
     onsave: (images: ItemImage[]) => Promise<void>;
     mainId?: string;
     onsetmain?: (id: string) => void;
+    /** The main picture's icon: round (characters) or a rounded square (places, series). */
+    iconShape?: 'round' | 'rounded';
   } = $props();
 
   let input: HTMLInputElement | undefined = $state();
@@ -81,6 +84,12 @@
     link = '';
     caption = '';
     adding = null;
+  }
+
+  // How the main picture fills its icon, zoomed and moved as chosen.
+  async function setFrame(id: string, icon: IconFrame) {
+    await saveImages(latest().map((i) => (i.id === id ? { ...i, icon } : i)));
+    toasts.show('Icon updated.');
   }
 
   async function setCaption(id: string, text: string) {
@@ -158,6 +167,8 @@
     {title}
     {mainId}
     {onsetmain}
+    onframe={onsetmain ? setFrame : undefined}
+    {iconShape}
     onindex={(i) => (viewing = i)}
     onclose={() => (viewing = null)}
     oncaption={setCaption}
