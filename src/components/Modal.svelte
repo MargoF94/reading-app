@@ -12,6 +12,9 @@
   }: { open: boolean; title: string; onclose: () => void; children: Snippet; footer?: Snippet } = $props();
 
   let dialog: HTMLDialogElement | undefined = $state();
+  // Screen readers announce the dialog by its title.
+  const uid = $props.id();
+  const titleId = `${uid}-title`;
 
   $effect(() => {
     if (!dialog) return;
@@ -22,6 +25,7 @@
 
 <dialog
   bind:this={dialog}
+  aria-labelledby={titleId}
   onclose={onclose}
   onclick={(e) => {
     if (e.target === dialog) onclose();
@@ -30,7 +34,7 @@
   {#if open}
     <div class="inner">
       <header>
-        <h2>{title}</h2>
+        <h2 id={titleId}>{title}</h2>
         <button type="button" class="btn ghost icon" aria-label="Close" onclick={onclose}>
           <Icon name="close" />
         </button>
@@ -90,6 +94,12 @@
   @media (min-width: 640px) {
     header {
       padding-top: 0.75rem;
+    }
+
+    /* As tall as the dialog may be (a percentage here would be of the dialog itself,
+       leaving a gap under the footer of a long one). */
+    .inner {
+      max-height: calc(100dvh - 4rem);
     }
   }
 

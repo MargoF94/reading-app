@@ -3,10 +3,12 @@
   import Bookshelf from '../components/Bookshelf.svelte';
   import Icon from '../components/Icon.svelte';
   import ItemCard from '../components/ItemCard.svelte';
+  import SelectBar from '../components/bulk/SelectBar.svelte';
   import { FORMATS, LANGUAGE_NAME, OTHER_EDITION_LABEL, STATUSES, STATUS_LABEL, TYPES } from '../lib/constants';
   import { kindleStatus } from '../lib/kindle.svelte';
   import { lastFinishDate } from '../lib/reading';
   import { router } from '../lib/router.svelte';
+  import { Selection } from '../lib/selection.svelte';
   import { seriesOf } from '../lib/series';
   import { shelfOrder } from '../lib/shelf';
   import { library } from '../lib/store.svelte';
@@ -32,6 +34,9 @@
   ];
   let view = $state<View>(readView());
   let showFilters = $state(false);
+  // Ticking books to edit them together. The bookshelf shows covers meanwhile.
+  const selection = new Selection();
+  const shown = $derived(selection.on && view === 'shelf' ? 'grid' : view);
 
   function readView(): View {
     try {
@@ -139,7 +144,14 @@
 
 <div class="row head">
   <h1>Library</h1>
-  <span class="muted small">{plural(results.length, 'item')}</span>
+  <span class="head-end">
+    <span class="muted small">{plural(results.length, 'item')}</span>
+    {#if library.items.length}
+      <button type="button" class="btn small" onclick={() => (selection.on ? selection.stop() : selection.start())}>
+        {selection.on ? 'Done' : 'Select'}
+      </button>
+    {/if}
+  </span>
 </div>
 
 <BrowseNav current="library" />
@@ -288,22 +300,30 @@
       <p>No matches.</p>
     {/if}
   </div>
-{:else if view === 'shelf'}
+{:else if shown === 'shelf'}
   <Bookshelf items={shelfItems} />
-{:else if view === 'grid'}
+{:else if shown === 'grid'}
   <div class="grid">
-    {#each results as item (item.id)}<ItemCard {item} />{/each}
+    {#each results as item (item.id)}<ItemCard {item} {selection} />{/each}
   </div>
 {:else}
   <div>
-    {#each results as item (item.id)}<ItemCard {item} view="list" />{/each}
+    {#each results as item (item.id)}<ItemCard {item} view="list" {selection} />{/each}
   </div>
 {/if}
+
+<SelectBar {selection} visible={results} />
 
 <style>
   .head {
     justify-content: space-between;
     align-items: baseline;
+  }
+
+  .head-end {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
   }
 
   .toolbar {

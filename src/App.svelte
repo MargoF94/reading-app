@@ -511,5 +511,14 @@
     .toasts {
       bottom: 1.5rem;
     }
+
+    /* Room for the bar shown while books are being selected. */
+    :global(html.selecting) .toasts {
+      bottom: 6rem;
+    }
+
+    :global(html.selecting) main {
+      padding-bottom: 7rem;
+    }
   }
 </style>

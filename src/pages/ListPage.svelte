@@ -1,11 +1,13 @@
 <script lang="ts">
   import Cover from '../components/Cover.svelte';
   import Icon from '../components/Icon.svelte';
+  import SelectBar from '../components/bulk/SelectBar.svelte';
   import { STATUS_LABEL } from '../lib/constants';
   import { router } from '../lib/router.svelte';
+  import { Selection } from '../lib/selection.svelte';
   import { library } from '../lib/store.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import type { ListEntry, ReadingList } from '../lib/types';
+  import type { Item, ListEntry, ReadingList } from '../lib/types';
 
   let { id }: { id: string } = $props();
 
@@ -22,6 +24,10 @@
 
   let dragging = $state<number | null>(null);
   let rows: HTMLElement[] = $state([]);
+
+  // Ticking items to edit them together (characters, tags…), in the list's order.
+  const selection = new Selection();
+  const listed = $derived(order.map((e) => library.item(e.itemId)).filter((i): i is Item => !!i));
 
   async function save(entries: ListEntry[], patch: Partial<ReadingList> = {}) {
     if (!list) return;
@@ -100,18 +106,25 @@
   </button>
   {#if list && !editing}
     <div class="row">
-      <button
-        type="button"
-        class="btn small"
-        onclick={() => {
-          name = list.name;
-          description = list.description ?? '';
-          editing = true;
-        }}
-      >
-        <Icon name="edit" size={16} /> Edit
-      </button>
-      <button type="button" class="btn small danger" onclick={deleteList}><Icon name="trash" size={16} /> Delete</button>
+      {#if order.length}
+        <button type="button" class="btn small" onclick={() => (selection.on ? selection.stop() : selection.start())}>
+          {selection.on ? 'Done' : 'Select'}
+        </button>
+      {/if}
+      {#if !selection.on}
+        <button
+          type="button"
+          class="btn small"
+          onclick={() => {
+            name = list.name;
+            description = list.description ?? '';
+            editing = true;
+          }}
+        >
+          <Icon name="edit" size={16} /> Edit
+        </button>
+        <button type="button" class="btn small danger" onclick={deleteList}><Icon name="trash" size={16} /> Delete</button>
+      {/if}
     </div>
   {/if}
 </div>
@@ -142,7 +155,27 @@
     <ol class="entries" class:dragging={dragging !== null}>
       {#each order as entry, i (entry.itemId)}
         {@const item = library.item(entry.itemId)}
-        {#if item}
+        {#if item && selection.on}
+          {@const picked = selection.has(item.id)}
+          <li>
+            <label class="pick-row" class:picked>
+              <input
+                type="checkbox"
+                class="visually-hidden"
+                checked={picked}
+                aria-label={[item.title, library.authorNames(item)].filter(Boolean).join(', ')}
+                onchange={() => selection.toggle(item.id)}
+              />
+              <span class="tick" aria-hidden="true">{#if picked}<Icon name="check" size={14} />{/if}</span>
+              <span class="num">{i + 1}</span>
+              <Cover {item} width={44} />
+              <span class="info">
+                <strong class="title">{item.title}</strong>
+                <span class="small muted">{library.authorNames(item)} · {STATUS_LABEL[library.status(item.id)]}</span>
+              </span>
+            </label>
+          </li>
+        {:else if item}
           <li bind:this={rows[i]} class:active={dragging === i}>
             <button
               type="button"
@@ -185,6 +218,8 @@
     </ol>
   {/if}
 {/if}
+
+<SelectBar {selection} visible={listed} />
 
 <style>
   .top {
@@ -289,6 +324,40 @@
   .tools {
     display: flex;
     flex-direction: column;
+  }
+
+  /* Selecting: a round tick before each item. */
+  .pick-row {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 0.6rem;
+    flex: 1;
+    min-width: 0;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .pick-row:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
+  }
+
+  .tick {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--text-2);
+  }
+
+  .picked .tick {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
   }
 
   @media (min-width: 560px) {

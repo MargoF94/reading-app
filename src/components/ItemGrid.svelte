@@ -1,12 +1,13 @@
 <script lang="ts">
+  import type { Selection } from '../lib/selection.svelte';
   import type { Item } from '../lib/types';
   import ItemCard from './ItemCard.svelte';
 
-  let { items }: { items: Item[] } = $props();
+  let { items, selection }: { items: Item[]; selection?: Selection } = $props();
 </script>
 
 <div class="grid">
-  {#each items as item (item.id)}<ItemCard {item} />{/each}
+  {#each items as item (item.id)}<ItemCard {item} {selection} />{/each}
 </div>
 
 <style>

@@ -11,9 +11,11 @@
   import SeriesPlaces from '../components/places/SeriesPlaces.svelte';
   import SeriesTimelines from '../components/timelines/SeriesTimelines.svelte';
   import StarRating from '../components/StarRating.svelte';
+  import SelectBar from '../components/bulk/SelectBar.svelte';
   import { itemsFor, kindInfo, nameOf, recordOf, seriesRows, type BrowseKind } from '../lib/browse';
   import { STATUS_LABEL } from '../lib/constants';
   import { router } from '../lib/router.svelte';
+  import { Selection } from '../lib/selection.svelte';
   import { numberIn, seriesLength } from '../lib/series';
   import { library } from '../lib/store.svelte';
   import type { Author, Item, Series, Status } from '../lib/types';
@@ -66,6 +68,10 @@
     return [...m].sort((a, b) => b[1] - a[1]).slice(0, 8);
   });
 
+  // Ticking items to edit them together (in reading order on a series page).
+  const selection = new Selection();
+  const ordered = $derived(kind === 'series' ? rows.flatMap((r) => (r.item ? [r.item] : [])) : sorted);
+
   let totalDraft = $state('');
   $effect(() => {
     totalDraft = series?.totalCount?.toString() ?? '';
@@ -82,6 +88,11 @@
   <button type="button" class="btn ghost small" onclick={() => router.back(`/browse/${kind}`)}>
     <Icon name="back" size={18} /> Back
   </button>
+  {#if items.length}
+    <button type="button" class="btn small" onclick={() => (selection.on ? selection.stop() : selection.start())}>
+      {selection.on ? 'Done' : 'Select'}
+    </button>
+  {/if}
 </div>
 
 {#if kind === 'series' && series?.images?.length}
@@ -137,7 +148,26 @@
     {#each rows as row, i (row.item?.id ?? `gap-${row.position}-${i}`)}
       <li class:gap={!row.item}>
         <span class="pos">{row.position !== undefined ? `#${row.position}` : '—'}</span>
-        {#if row.item}
+        {#if row.item && selection.on}
+          {@const item = row.item}
+          {@const picked = selection.has(item.id)}
+          <label class="entry picking" class:picked>
+            <input
+              type="checkbox"
+              class="visually-hidden"
+              checked={picked}
+              aria-label={[item.title, library.authorNames(item)].filter(Boolean).join(', ')}
+              onchange={() => selection.toggle(item.id)}
+            />
+            <span class="tick" aria-hidden="true">{#if picked}<Icon name="check" size={14} />{/if}</span>
+            <Cover {item} width={44} />
+            <span class="info">
+              <strong>{item.title}</strong>
+              <span class="small muted">{library.authorNames(item)}</span>
+              <span class="small">{STATUS_LABEL[library.status(item.id)]}</span>
+            </span>
+          </label>
+        {:else if row.item}
           <a class="entry" href="#/item/{row.item.id}">
             <Cover item={row.item} width={44} />
             <span class="info">
@@ -167,15 +197,21 @@
     </div>
   {/if}
   {#if items.length}
-    <ItemGrid items={sorted} />
+    <ItemGrid items={sorted} {selection} />
   {:else}
     <p class="empty">Nothing here.</p>
   {/if}
 {/if}
 
+<SelectBar {selection} visible={ordered} />
+
 <style>
   .top {
     margin-bottom: 0.5rem;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 0.5rem;
   }
 
   .kind {
@@ -270,6 +306,39 @@
 
   .entry:hover strong {
     color: var(--accent);
+  }
+
+  /* Selecting: a round tick before each book in the reading order. */
+  .picking {
+    position: relative;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  .picking:hover strong {
+    color: inherit;
+  }
+
+  .tick {
+    width: 24px;
+    height: 24px;
+    flex-shrink: 0;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    border: 2px solid var(--text-2);
+  }
+
+  .picked .tick {
+    background: var(--accent);
+    border-color: var(--accent);
+    color: var(--accent-contrast);
+  }
+
+  .picking:has(input:focus-visible) {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+    border-radius: var(--radius-sm);
   }
 
   .info {
