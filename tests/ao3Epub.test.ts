@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { strFromU8, unzipSync } from 'fflate';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ao3Epub, ao3EpubFromFile, originalUrl, readAo3Work } from '../src/lib/import/ao3Epub';
 import { draftFromEpub } from '../src/lib/import/epub';
 
@@ -124,8 +124,13 @@ describe('AO3 works saved as HTML, made into EPUBs', () => {
     expect(opf).toContain('<dc:source>https://archiveofourown.org/works/123456</dc:source>');
     expect(opf).toContain('<dc:subject>Found Family</dc:subject>');
     expect(strFromU8(files['OEBPS/nav.xhtml'])).toContain('<a href="chapter-2.xhtml">Chapter 2: The Light</a>');
-    // The same work always gets the same EPUB.
-    expect(ao3Epub(readAo3Work(parse(DOWNLOAD)), NOW)).toEqual(epub);
+    // The same work always gets the same EPUB, whenever it's made.
+    vi.useFakeTimers({ now: new Date('2027-03-04T05:06:07Z') });
+    try {
+      expect(ao3Epub(readAo3Work(parse(DOWNLOAD)), NOW)).toEqual(epub);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('keeps the fic’s details, so the app can read them back', () => {

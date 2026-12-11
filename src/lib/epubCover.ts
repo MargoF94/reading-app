@@ -71,12 +71,15 @@ export function setEpubCover(epub: Uint8Array, cover: CoverImage): Uint8Array {
   return zipEpub(files);
 }
 
+/** One date for every file in the EPUBs made here, so the same book always zips to the same bytes. */
+const ZIP_DATE = new Date(2020, 0, 1);
+
 /** Zips an EPUB: "mimetype" first and uncompressed, as readers expect; pictures stored as they are. */
 export function zipEpub(files: Record<string, Uint8Array>): Uint8Array {
-  const out: Zippable = { mimetype: [strToU8('application/epub+zip'), { level: 0 }] };
+  const out: Zippable = { mimetype: [strToU8('application/epub+zip'), { level: 0, mtime: ZIP_DATE }] };
   for (const [name, data] of Object.entries(files)) {
     if (name === 'mimetype') continue;
-    out[name] = [data, { level: /\.(jpe?g|png|gif|webp|woff2?|mp3|mp4)$/i.test(name) ? 0 : 6 }];
+    out[name] = [data, { level: /\.(jpe?g|png|gif|webp|woff2?|mp3|mp4)$/i.test(name) ? 0 : 6, mtime: ZIP_DATE }];
   }
   return zipSync(out);
 }
