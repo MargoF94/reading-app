@@ -28,18 +28,22 @@ export const KINDLE_WORKFLOW = 'send-to-kindle.yml';
 const WORKFLOW_PATH = `.github/workflows/${KINDLE_WORKFLOW}`;
 export const KINDLE_SECRET = 'KINDLE_EMAIL_PASSWORD';
 /** Bump with every change to sendToKindle.yml: repositories set up before get it on their next send. */
-export const WORKFLOW_VERSION = 1;
+export const WORKFLOW_VERSION = 2;
 
-/** What went wrong, by the step of the workflow that failed. */
+/** What went wrong, by the step of the workflow that failed (in the workflow's order). */
 export const STEP_ERRORS: Record<string, string> = {
   'Get the file':
     'The file isn’t in your data repository any more (it may have been replaced on another device). Sync, then try again.',
+  'Check for copy protection':
+    'It’s copy-protected (DRM), and Amazon only takes files without copy protection.',
+  'Get it ready for Kindle': 'Something went wrong while getting it ready for your Kindle. Try again in a minute.',
+  'Check it fits in an email':
+    'It’s too big to email, even with its pictures made smaller. Amazon’s Send to Kindle page (amazon.com/sendtokindle) takes bigger files.',
   'Sign in to the email account':
     'Your email account didn’t accept the sign-in. Check the email address and app password in Settings → Send to Kindle.',
-  'Send the email':
-    'Your email account couldn’t send it. Email has a size limit (25 MB with Gmail), so very large files can’t go this way.',
+  'Send the email': 'Your email account wouldn’t send it. Try again in a few minutes; Details shows what it said.',
 };
-const FAILED = 'Sending didn’t work. GitHub has the details: your data repository → Actions → Send to Kindle.';
+const FAILED = 'Sending didn’t work. Details shows what happened.';
 
 const DENIED = {
   workflows: 'GitHub didn’t let the app add the sender to your data repository. Give your token “Workflows: Read and write” (step 4).',
@@ -159,8 +163,23 @@ export function setOnKindle(itemId: string, fileId: string, on: boolean): Promis
   );
 }
 
-/** A run that ended without sending the file. */
-class SendFailed extends Error {}
+/** A run that ended without sending the file; `url` is its page on GitHub. */
+class SendFailed extends Error {
+  constructor(
+    message: string,
+    readonly url: string,
+  ) {
+    super(message);
+  }
+}
+
+/** The error message, with a button to the run's page on GitHub when it's a failed send. */
+function showError(err: unknown): void {
+  if (err instanceof SendFailed) {
+    const url = err.url;
+    toasts.show(err.message, 'error', 12000, { label: 'Details', run: () => window.open(url, '_blank', 'noopener') });
+  } else toasts.show(err instanceof Error ? err.message : String(err), 'error', 8000);
+}
 
 class KindleSender {
   /** Files this device is sending or checking on, by id. */
@@ -190,7 +209,7 @@ class KindleSender {
       await updateFile(itemId, fileId, () => ({ kindleSend: pending }));
       await this.#follow(cfg, itemId, fileId, pending);
     } catch (err) {
-      toasts.show(err instanceof Error ? err.message : String(err), 'error', 8000);
+      showError(err);
     } finally {
       this.#busy(fileId, false);
     }
@@ -207,7 +226,7 @@ class KindleSender {
         this.#busy(f.id, true);
         this.#follow(cfg, item.id, f.id, pending)
           .catch(async (err) => {
-            if (err instanceof SendFailed) toasts.show(err.message, 'error', 8000);
+            if (err instanceof SendFailed) showError(err);
             // GitHub has no such run (any more): nothing to wait for.
             else if (err instanceof GitHubError && err.status === 404) await updateFile(item.id, f.id, () => ({ kindleSend: undefined }));
           })
@@ -239,7 +258,7 @@ class KindleSender {
       return;
     }
     const step = run.conclusion === 'failure' ? await failedStep(cfg, pending.run) : undefined;
-    throw new SendFailed(`“${title()}” wasn’t sent. ${STEP_ERRORS[step ?? ''] ?? FAILED}`);
+    throw new SendFailed(`“${title()}” wasn’t sent. ${STEP_ERRORS[step ?? ''] ?? FAILED}`, run.url);
   }
 
   #busy(fileId: string, on: boolean) {

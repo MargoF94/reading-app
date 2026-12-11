@@ -29,7 +29,7 @@ permissions:
 jobs:
   send:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     defaults:
       run:
         shell: python
@@ -57,6 +57,232 @@ jobs:
           with urllib.request.urlopen(request, timeout=120) as response, open(file, "wb") as out:
               shutil.copyfileobj(response, out)
           print(f"Got {path} ({os.path.getsize(file)} bytes).")
+
+      - name: Check for copy protection
+        env:
+          FILE_NAME: ${{ inputs.name }}
+        run: |
+          import os, xml.etree.ElementTree as ET, zipfile
+
+          # Amazon doesn't take books locked to a store's own app (DRM). Fonts that are only
+          # scrambled against copying (font obfuscation) are fine: the next step unscrambles them.
+          FONTS = {"http://www.idpf.org/2008/embedding", "http://ns.adobe.com/pdf/enc#RC"}
+          ENC = "{http://www.w3.org/2001/04/xmlenc#}"
+          file = os.path.join(os.environ["RUNNER_TEMP"], "file")
+          if os.environ["FILE_NAME"].lower().endswith(".epub") and zipfile.is_zipfile(file):
+              with zipfile.ZipFile(file) as epub:
+                  names = set(epub.namelist())
+                  locked = {"META-INF/rights.xml", "META-INF/sinf.xml"} & names
+                  if "META-INF/encryption.xml" in names:
+                      try:
+                          methods = [m.get("Algorithm", "") for m in ET.fromstring(epub.read("META-INF/encryption.xml")).iter(ENC + "EncryptionMethod")]
+                      except ET.ParseError:
+                          methods = []
+                      locked |= {m for m in methods if m not in FONTS}
+              if locked:
+                  raise SystemExit(f"The book is copy-protected (DRM): {', '.join(sorted(locked))}.")
+          print("Not copy-protected.")
+
+      - name: Get it ready for Kindle
+        env:
+          FILE_NAME: ${{ inputs.name }}
+          MAIL_SERVER: ${{ inputs.server }}
+        run: |
+          import hashlib, importlib, io, os, posixpath, re, shutil, site, subprocess, sys, unicodedata, urllib.parse, zipfile
+          import xml.etree.ElementTree as ET
+
+          tmp = os.environ["RUNNER_TEMP"]
+          source, ready = os.path.join(tmp, "file"), os.path.join(tmp, "send")
+          name = os.environ["FILE_NAME"]
+          stem, dot, ext = name.rpartition(".")
+          stem, ext = (stem, ext.lower()) if dot else (name, "")
+
+          # A short, plain name for the attachment. Amazon misreads names written the long way
+          # email uses for other letters or long names (RFC 2231), and then rejects the file.
+          plain = stem.translate(str.maketrans({"\u2019": "'", "\u2018": "'", "\u2013": "-", "\u2014": "-"}))
+          plain = unicodedata.normalize("NFKD", plain).encode("ascii", "ignore").decode()
+          plain = re.sub(r"\s+", " ", re.sub(r"[^A-Za-z0-9 '._-]+", " ", plain)).strip(" .-_'")
+          if len(plain) > 50:
+              plain = plain[:50].rsplit(" ", 1)[0].strip(" .-_'") or plain[:50]
+          plain = plain or ("Book" if ext == "epub" else "Document")
+          with open(os.path.join(tmp, "send-name"), "w") as f:
+              f.write(f"{plain}.{ext}" if ext else plain)
+
+          # The most an email can carry through this account (the file grows by a third on the way).
+          host = os.environ["MAIL_SERVER"].rpartition(":")[0].lower()
+          limit = 25 if host in ("smtp.gmail.com", "smtp.mail.yahoo.com", "smtp.aol.com") else 20
+          most = int(limit * 1024 * 1024 * 0.7)
+
+          FONTS = {"http://www.idpf.org/2008/embedding": 1040, "http://ns.adobe.com/pdf/enc#RC": 1024}
+          ENC = "{http://www.w3.org/2001/04/xmlenc#}"
+          DC = "{http://purl.org/dc/elements/1.1/}"
+          SCRIPT = re.compile(rb"<script\b[^>]*/>|<script\b[^>]*>.*?</script\s*>", re.S | re.I)
+          STORED = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".woff", ".woff2", ".mp3", ".mp4")
+
+          def is_font(data):
+              return data[:4] in (b"\x00\x01\x00\x00", b"OTTO", b"true", b"typ1", b"ttcf", b"wOFF", b"wOF2")
+
+          def unscramble(data, key, n):
+              return bytes(b ^ key[i % len(key)] for i, b in enumerate(data[:n])) + data[n:]
+
+          def tidy(files):
+              """Kindle's copy of an EPUB: fonts unscrambled, scripts out. Returns what it changed."""
+              changes = []
+              container = files.get("META-INF/container.xml", b"")
+              found = re.search(rb'full-path\s*=\s*["\']([^"\']+)["\']', container)
+              opf_path = urllib.parse.unquote(found.group(1).decode()) if found else ""
+              if opf_path not in files:
+                  return changes
+              opf = ET.fromstring(files[opf_path])
+              ids = [(el.get("id"), (el.text or "").strip()) for el in opf.iter(DC + "identifier")]
+              uid = next((t for i, t in ids if i and i == opf.get("unique-identifier")), ids[0][1] if ids else "")
+
+              if "META-INF/encryption.xml" in files:
+                  idpf = hashlib.sha1(re.sub(r"[ \t\r\n]", "", uid).encode()).digest()
+                  uuids = [re.sub(r"[^0-9a-fA-F]", "", m.group(0)) for _, t in ids
+                           for m in [re.search(r"[0-9a-fA-F]{8}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{4}-?[0-9a-fA-F]{12}", t)] if m]
+                  adobe = bytes.fromhex(uuids[0]) if uuids else b""
+                  fonts, ok = {}, True
+                  for data in ET.fromstring(files["META-INF/encryption.xml"]).iter(ENC + "EncryptedData"):
+                      method = data.find(ENC + "EncryptionMethod")
+                      ref = data.find(f"{ENC}CipherData/{ENC}CipherReference")
+                      algorithm = method.get("Algorithm", "") if method is not None else ""
+                      path = urllib.parse.unquote(ref.get("URI", "")).lstrip("/") if ref is not None else ""
+                      if path not in files:
+                          continue
+                      key = idpf if algorithm.endswith("2008/embedding") else adobe
+                      font = unscramble(files[path], key, FONTS[algorithm]) if key and algorithm in FONTS else b""
+                      if is_font(font):
+                          fonts[path] = font
+                      elif not is_font(files[path]):
+                          ok = False
+                  if ok:
+                      files.update(fonts)
+                      del files["META-INF/encryption.xml"]
+                      changes.append(f"unscrambled {len(fonts)} font(s)")
+
+              scripts = {n for n in files if n.lower().endswith(".js")}
+              pages = [n for n in files if n.lower().endswith((".xhtml", ".html", ".htm")) and b"<script" in files[n].lower()]
+              if scripts or pages:
+                  for n in pages:
+                      files[n] = SCRIPT.sub(b"", files[n])
+                  for n in scripts:
+                      del files[n]
+                  text = files[opf_path].decode("utf-8")
+                  base = posixpath.dirname(opf_path)
+                  def keep(m):
+                      href = re.search(r'\bhref\s*=\s*["\']([^"\']+)', m.group(0))
+                      return "" if href and posixpath.normpath(posixpath.join(base, urllib.parse.unquote(href.group(1)))) in scripts else m.group(0)
+                  text = re.sub(r"<(?:\w+:)?item\b[^>]*?(?:/>|>\s*</(?:\w+:)?item>)", keep, text)
+                  text = re.sub(r'(\bproperties\s*=\s*)(["\'])([^"\']*)\2',
+                                lambda m: m.group(1) + m.group(2) + " ".join(p for p in m.group(3).split() if p != "scripted") + m.group(2), text)
+                  text = re.sub(r'\s+properties\s*=\s*(["\'])\s*\1', "", text)
+                  files[opf_path] = text.encode("utf-8")
+                  changes.append(f"took out {len(scripts)} script file(s) and the scripts in {len(pages)} page(s)")
+              return changes
+
+          def zipped(files):
+              out = io.BytesIO()
+              with zipfile.ZipFile(out, "w") as z:
+                  # "mimetype" first and uncompressed, as EPUB readers (and Amazon) expect.
+                  z.writestr(zipfile.ZipInfo("mimetype", (2020, 1, 1, 0, 0, 0)), b"application/epub+zip", zipfile.ZIP_STORED)
+                  for n, data in files.items():
+                      if n != "mimetype":
+                          info = zipfile.ZipInfo(n, (2020, 1, 1, 0, 0, 0))
+                          info.external_attr = 0o644 << 16
+                          z.writestr(info, data, zipfile.ZIP_STORED if n.lower().endswith(STORED) else zipfile.ZIP_DEFLATED)
+              return out.getvalue()
+
+          def pillow():
+              """Pillow, for making pictures smaller: GitHub's own copy, or one put in now."""
+              try:
+                  from PIL import Image
+                  return Image
+              except ImportError:
+                  for m in [m for m in sys.modules if m == "PIL" or m.startswith("PIL.")]:
+                      del sys.modules[m]
+              install = [sys.executable, "-m", "pip", "install", "--quiet", "--user", "--ignore-installed", "pillow"]
+              if subprocess.run(install + ["--break-system-packages"]).returncode:
+                  subprocess.run(install, check=True)
+              sys.path.insert(0, site.getusersitepackages())
+              importlib.invalidate_caches()
+              from PIL import Image
+              return Image
+
+          def smaller(files, longest, quality, Image):
+              """The EPUB's pictures no bigger than `longest` pixels: same files, same formats."""
+              out = dict(files)
+              for n, data in files.items():
+                  kind = n.lower().rpartition(".")[2]
+                  if kind not in ("jpg", "jpeg", "png", "webp") or len(data) < 50_000:
+                      continue
+                  try:
+                      im = Image.open(io.BytesIO(data))
+                      im.load()
+                      if getattr(im, "n_frames", 1) > 1:
+                          continue
+                      if im.mode not in ("RGB", "RGBA", "L", "LA"):
+                          im = im.convert("RGB" if kind in ("jpg", "jpeg") else "RGBA")
+                      w, h = im.size
+                      if max(w, h) > longest:
+                          scale = longest / max(w, h)
+                          im = im.resize((max(1, round(w * scale)), max(1, round(h * scale))), getattr(Image, "Resampling", Image).LANCZOS)
+                      buf = io.BytesIO()
+                      if kind in ("jpg", "jpeg"):
+                          im.convert("RGB").save(buf, "JPEG", quality=quality, optimize=True)
+                      elif kind == "png":
+                          im.save(buf, "PNG", optimize=True)
+                      else:
+                          im.save(buf, "WEBP", quality=quality)
+                      if buf.tell() < len(data):
+                          out[n] = buf.getvalue()
+                  except Exception as error:
+                      print(f"Left {n} as it is ({error}).")
+              return out
+
+          shutil.copyfile(source, ready)
+          if ext == "epub" and zipfile.is_zipfile(source):
+              try:
+                  with zipfile.ZipFile(source) as epub:
+                      infos = [i for i in epub.infolist() if not i.is_dir()]
+                      files = {i.filename: epub.read(i) for i in infos}
+                      first = infos[0] if infos else None
+                  changes = tidy(files)
+                  if not first or first.filename != "mimetype" or first.compress_type != zipfile.ZIP_STORED or first.extra:
+                      changes.append("put its parts in the order Kindle expects")
+                  data = zipped(files) if changes else open(source, "rb").read()
+                  if len(data) > most:
+                      # Too big to email: make the pictures smaller, a step at a time, until it fits.
+                      image = pillow()
+                      for longest, quality in ((2000, 85), (1600, 80), (1280, 72), (1000, 65)):
+                          data = zipped(smaller(files, longest, quality, image))
+                          print(f"Pictures at most {longest} pixels: {len(data)} bytes.")
+                          if len(data) <= most:
+                              changes.append(f"made its pictures smaller (at most {longest} pixels)")
+                              break
+                  if changes:
+                      with open(ready, "wb") as f:
+                          f.write(data)
+                  print("Ready: " + ("; ".join(changes) if changes else "nothing needed changing") + ".")
+              except Exception as error:
+                  # Anything unexpected: it goes as it was.
+                  shutil.copyfile(source, ready)
+                  print(f"Sending it as it is ({type(error).__name__}: {error}).")
+          print(f"Sending {os.path.getsize(ready)} bytes as {open(os.path.join(tmp, 'send-name')).read()}.")
+
+      - name: Check it fits in an email
+        env:
+          MAIL_SERVER: ${{ inputs.server }}
+        run: |
+          import os
+
+          host = os.environ["MAIL_SERVER"].rpartition(":")[0].lower()
+          limit = 25 if host in ("smtp.gmail.com", "smtp.mail.yahoo.com", "smtp.aol.com") else 20
+          size = os.path.getsize(os.path.join(os.environ["RUNNER_TEMP"], "send"))
+          most = int(limit * 1024 * 1024 * 0.7)
+          if size > most:
+              raise SystemExit(f"It's {size / 1024 / 1024:.1f} MB. An email through {host} can carry a file of about {most / 1024 / 1024:.1f} MB at most.")
+          print(f"{size / 1024 / 1024:.1f} MB fits.")
 
       - name: Sign in to the email account
         env:
@@ -87,27 +313,32 @@ jobs:
           MAIL_PASSWORD: ${{ secrets.KINDLE_EMAIL_PASSWORD }}
         run: |
           import os, smtplib, ssl
+          from email import policy
           from email.message import EmailMessage
           from email.utils import formatdate, make_msgid
 
-          name = os.environ["FILE_NAME"]
-          stem, _, ext = name.rpartition(".")
-          kind = {"epub": "application/epub+zip", "pdf": "application/pdf"}.get(ext.lower(), "application/octet-stream")
-          message = EmailMessage()
+          tmp = os.environ["RUNNER_TEMP"]
+          with open(os.path.join(tmp, "send-name")) as f:
+              name = f.read()
+          ext = name.rpartition(".")[2].lower()
+          kind = {"epub": "application/epub+zip", "pdf": "application/pdf"}.get(ext, "application/octet-stream")
+          # Headers on one line each: a folded file name turns into the form Amazon can't read.
+          message = EmailMessage(policy=policy.SMTP.clone(max_line_length=998))
           message["From"] = os.environ["MAIL_FROM"]
           message["To"] = os.environ["MAIL_TO"]
-          message["Subject"] = stem or name
+          message["Subject"] = os.environ["FILE_NAME"].rpartition(".")[0] or os.environ["FILE_NAME"]
           message["Date"] = formatdate()
           message["Message-ID"] = make_msgid(domain=os.environ["MAIL_FROM"].rpartition("@")[2] or None)
           message.set_content("Sent from Reading Log.")
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "file"), "rb") as f:
+          with open(os.path.join(tmp, "send"), "rb") as f:
               message.add_attachment(f.read(), maintype=kind.split("/")[0], subtype=kind.split("/")[1], filename=name)
+          next(message.iter_attachments()).set_param("name", name)
 
           host, _, port = os.environ["MAIL_SERVER"].rpartition(":")
           if port == "465":
-              server = smtplib.SMTP_SSL(host, 465, context=ssl.create_default_context(), timeout=60)
+              server = smtplib.SMTP_SSL(host, 465, context=ssl.create_default_context(), timeout=120)
           else:
-              server = smtplib.SMTP(host, int(port), timeout=60)
+              server = smtplib.SMTP(host, int(port), timeout=120)
               server.starttls(context=ssl.create_default_context())
           with server:
               server.login(os.environ["MAIL_FROM"], os.environ["MAIL_PASSWORD"])

@@ -100,7 +100,10 @@ describe('Send to Kindle', () => {
   it('has a new version number for every change to the workflow', () => {
     // After changing sendToKindle.yml: raise WORKFLOW_VERSION (so repositories set up before get
     // the new workflow on their next send) and add the file's new hash here.
-    const HASHES: Record<number, string> = { 1: 'b32387c73c7ff898a1e5649cbd246e7e780fc996830a4a1b9a7e0276463896f8' };
+    const HASHES: Record<number, string> = {
+      1: 'b32387c73c7ff898a1e5649cbd246e7e780fc996830a4a1b9a7e0276463896f8',
+      2: '68413d73ec8f3883437e422946eb53655970156670c3d32bf7b000ea05ecdcc5',
+    };
     expect(createHash('sha256').update(workflow).digest('hex')).toBe(HASHES[WORKFLOW_VERSION]);
   });
 });
