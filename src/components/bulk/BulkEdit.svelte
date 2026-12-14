@@ -205,7 +205,7 @@
     {/if}
     {#if fics}
       <p class="note small muted">
-        {fics === 1 ? 'The fic keeps' : `The ${plural(fics, 'fic')} keep`} the characters from {fics === 1 ? 'its' : 'their'} AO3 tags.
+        {fics === 1 ? 'The fic is' : `The ${plural(fics, 'fic')} are`} left out: fics list their characters in their own details.
       </p>
     {/if}
   </section>

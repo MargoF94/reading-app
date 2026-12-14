@@ -27,6 +27,7 @@
   import StarRating from '../components/StarRating.svelte';
   import StatusMenu from '../components/StatusMenu.svelte';
   import { AO3_RATINGS, CURRENCIES, FORMAT_LABEL, LANGUAGE_NAME, PURCHASE_SOURCES } from '../lib/constants';
+  import { siteOf, SITE_NAME } from '../lib/fics';
   import { renderMarkdown } from '../lib/markdown';
   import { convert } from '../lib/fx';
   import { coverColour, pageTint, styleOf, type PageTint } from '../lib/coverColour';
@@ -234,12 +235,16 @@
           <div class="wip small">
             <span>
               Work in progress · {item.fic.chaptersAvailable ?? '?'}/{item.fic.chaptersTotal ?? '?'} chapters{item.fic.updatedDate
-                ? ` · updated on AO3 ${formatDate(item.fic.updatedDate)}`
+                ? ` · updated on ${SITE_NAME[siteOf(item)]} ${formatDate(item.fic.updatedDate)}`
                 : ''}{item.fic.statsDate ? ` · checked ${formatDate(item.fic.statsDate)}` : ''}
             </span>
             {#if item.fic.url}
-              <a href={item.fic.url} target="_blank" rel="noopener noreferrer">Check AO3 for new chapters <Icon name="external" size={13} /></a>
-              <span class="muted">Then click the AO3 bookmarklet there, or import its EPUB, to update this fic.</span>
+              <a href={item.fic.url} target="_blank" rel="noopener noreferrer">Check {SITE_NAME[siteOf(item)]} for new chapters <Icon name="external" size={13} /></a>
+              <span class="muted">
+                {siteOf(item) === 'wattpad'
+                  ? 'Then add its newer EPUB under Files to update this fic.'
+                  : 'Then click the AO3 bookmarklet there, or import its EPUB, to update this fic.'}
+              </span>
             {/if}
           </div>
         {/if}
@@ -274,7 +279,7 @@
         <ItemTimelines {item} />
 
         {#if item.fic?.url}
-          <p><a href={item.fic.url} target="_blank" rel="noopener noreferrer">Open on AO3 <Icon name="external" size={14} /></a></p>
+          <p><a href={item.fic.url} target="_blank" rel="noopener noreferrer">Open on {SITE_NAME[siteOf(item)]} <Icon name="external" size={14} /></a></p>
         {/if}
         {#if item.book?.goodreadsUrl}
           <p><a href={item.book.goodreadsUrl} target="_blank" rel="noopener noreferrer">Open on Goodreads <Icon name="external" size={14} /></a></p>

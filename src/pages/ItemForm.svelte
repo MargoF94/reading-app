@@ -30,7 +30,8 @@
   import { toasts } from '../lib/toast.svelte';
   import type { Ao3Rating, BookFormat, Currency, Item, ItemType, Purchase, SeriesEntry, Status } from '../lib/types';
   import { isBookLike } from '../lib/types';
-  import { ao3WorkId, collator, formatDate, formatMoney, newId, normalize, nowIso, parseNumber, today } from '../lib/util';
+  import { ficSite, ficWorkId, SITE_NAME } from '../lib/fics';
+  import { collator, formatDate, formatMoney, newId, normalize, nowIso, parseNumber, today } from '../lib/util';
 
   let {
     id = undefined,
@@ -103,6 +104,8 @@
 
   const f = existing?.fic;
   let ficUrl = $state(f?.url ?? '');
+  /** The fic's site, from its link (Wattpad has no archive warnings or categories, and votes and reads for stats). */
+  const site = $derived(ficSite(ficUrl) ?? f?.site ?? 'ao3');
   let ficRating = $state<Ao3Rating | ''>(f?.rating ?? '');
   let warnings = $state<string[]>(f?.warnings ?? []);
   let categories = $state<string[]>(f?.categories ?? []);
@@ -263,7 +266,7 @@
         changes.push(`chapters ${before.chapters ?? '?'} → ${draft.fic.chaptersAvailable}`);
       if (draft.wordCount !== undefined && draft.wordCount !== before.words)
         changes.push(`words ${before.words?.toLocaleString('en-US') ?? '?'} → ${draft.wordCount.toLocaleString('en-US')}`);
-      banner = `Updated from AO3${changes.length ? ': ' + changes.join(', ') : ' (no changes in chapters or words)'}. Save to keep it.`;
+      banner = `Updated from ${SITE_NAME[draft.fic?.site ?? 'ao3']}${changes.length ? ': ' + changes.join(', ') : ' (no changes in chapters or words)'}. Save to keep it.`;
     } else banner = `Filled in missing details from ${draft.source ?? 'the import'}. Save to keep them.`;
   }
 
@@ -273,9 +276,9 @@
     applyDraft(d, isNew);
   }
 
-  /** A fic from an AO3 file: if it's already in the library, offer to update that one instead. */
+  /** A fic from an AO3 or Wattpad file: if it's already in the library, offer to update that one instead. */
   function ficImported(d: ItemDraft, file: File) {
-    const dup = isNew ? library.ficByWorkId(d.fic?.workId) : undefined;
+    const dup = isNew ? library.ficByWorkId(d.fic?.workId, d.fic?.site) : undefined;
     if (dup && confirm(`“${dup.title}” is already in your library. Update it with the new details instead?`)) {
       const id = saveDraft(d);
       if (/\.epub$/i.test(file.name)) attachDraftFile(id, file);
@@ -333,11 +336,11 @@
 
     // Duplicate check for new items.
     if (isNew) {
-      const workId = ao3WorkId(ficUrl);
+      const workId = ficWorkId(ficUrl);
       const dup = library.items.find(
         (it) =>
           (bookLike && i13 && it.book?.isbn13 === i13) ||
-          (type === 'fic' && workId && it.fic?.workId === workId),
+          (type === 'fic' && workId && it.fic?.workId === workId && (it.fic.site ?? 'ao3') === site),
       );
       if (dup && !confirm(`“${dup.title}” is already in your library. Add it again anyway?`)) return;
     }
@@ -413,9 +416,9 @@
       } else {
         item.wordCountEstimated = undefined;
         item.fic = {
-          site: 'ao3',
+          site,
           url: ficUrl.trim() || undefined,
-          workId: ao3WorkId(ficUrl),
+          workId: ficWorkId(ficUrl),
           rating: ficRating || undefined,
           warnings: [...warnings],
           categories: [...categories],
@@ -558,7 +561,7 @@
         <input type="radio" bind:group={type} value="manga" class="visually-hidden" /> Manga
       </label>
       <label class:on={type === 'fic'}>
-        <input type="radio" bind:group={type} value="fic" class="visually-hidden" /> Fanfic (AO3)
+        <input type="radio" bind:group={type} value="fic" class="visually-hidden" /> Fic (AO3, Wattpad)
       </label>
     </div>
   {:else if bookLike}
@@ -745,7 +748,7 @@
     <fieldset class="card stack">
       <legend>Fic details</legend>
       <label class="field">
-        <span>AO3 link</span>
+        <span>Link on AO3 or Wattpad</span>
         <input type="url" bind:value={ficUrl} placeholder="https://archiveofourown.org/works/…" />
       </label>
       <div class="grid-2">
@@ -773,6 +776,7 @@
         <label class="field"><span>Updated</span><input type="date" bind:value={updatedDate} /></label>
         <label class="field"><span>Completed</span><input type="date" bind:value={completedDate} /></label>
       </div>
+      {#if site === 'ao3'}
       <div>
         <span class="label">Archive warnings</span>
         <div class="checks">
@@ -789,6 +793,7 @@
           {/each}
         </div>
       </div>
+      {/if}
       {#each [['Fandoms', 'fandoms'], ['Relationships', 'relationships'], ['Characters', 'characters'], ['Additional tags', 'additionalTags']] as const as [label, key] (key)}
         <div class="field">
           <label class="label" for="f-{key}">{label}</label>
@@ -809,11 +814,12 @@
         </div>
       {/each}
       <details>
-        <summary class="small">AO3 stats (optional)</summary>
+        <summary class="small">{SITE_NAME[site]} stats (optional)</summary>
         <div class="grid-2" style="margin-top:0.75rem">
-          <label class="field"><span>Kudos</span><input bind:value={kudos} inputmode="numeric" /></label>
-          <label class="field"><span>Hits</span><input bind:value={hits} inputmode="numeric" /></label>
-          <label class="field"><span>Bookmarks</span><input bind:value={bookmarks} inputmode="numeric" /></label>
+          <!-- Wattpad's votes and reads are kept where AO3's kudos and hits are. -->
+          <label class="field"><span>{site === 'wattpad' ? 'Votes' : 'Kudos'}</span><input bind:value={kudos} inputmode="numeric" /></label>
+          <label class="field"><span>{site === 'wattpad' ? 'Reads' : 'Hits'}</span><input bind:value={hits} inputmode="numeric" /></label>
+          {#if site === 'ao3'}<label class="field"><span>Bookmarks</span><input bind:value={bookmarks} inputmode="numeric" /></label>{/if}
           <label class="field"><span>Comments</span><input bind:value={comments} inputmode="numeric" /></label>
         </div>
       </details>

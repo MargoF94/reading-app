@@ -30,7 +30,7 @@
   function open(draft: ItemDraft, file?: File) {
     const existing =
       draft.type === 'fic'
-        ? library.ficByWorkId(draft.fic?.workId)
+        ? library.ficByWorkId(draft.fic?.workId, draft.fic?.site)
         : library.bookByIds(draft.book?.goodreadsUrl, draft.book?.isbn13);
     const id = saveDraft(draft);
     if (file && /\.epub$/i.test(file.name)) attachDraftFile(id, file);
@@ -96,8 +96,8 @@
   <section class="card stack">
     <h2>A fic or book file</h2>
     <p class="small" style="margin:0">
-      An AO3 fic (AO3’s <strong>Download → EPUB</strong> or <strong>HTML</strong>, or its page saved from the browser) or
-      a saved Goodreads or Amazon book page. The details open in the add form so you can check them before saving. If it’s already in your library (for
+      An AO3 fic (AO3’s <strong>Download → EPUB</strong> or <strong>HTML</strong>, or its page saved from the browser), a
+      Wattpad story’s EPUB, or a saved Goodreads or Amazon book page. The details open in the add form so you can check them before saving. If it’s already in your library (for
       example a work-in-progress fic with new chapters), its details are updated instead. An AO3 fic saved as HTML is made into an EPUB, to read here or
       send to your Kindle.
     </p>

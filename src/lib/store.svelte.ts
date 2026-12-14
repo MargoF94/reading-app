@@ -18,6 +18,7 @@ import { upgradeCollections, upgrades } from './upgrade';
 import type {
   Author,
   BaseRecord,
+  FicSite,
   Goal,
   CollectionName,
   Collections,
@@ -314,8 +315,8 @@ class Library {
   }
 
   /** Existing fic with this AO3 work id. */
-  ficByWorkId(workId: string | undefined): Item | undefined {
-    return workId ? this.items.find((i) => i.fic?.workId === workId) : undefined;
+  ficByWorkId(workId: string | undefined, site: FicSite = 'ao3'): Item | undefined {
+    return workId ? this.items.find((i) => i.fic?.workId === workId && (i.fic.site ?? 'ao3') === site) : undefined;
   }
 
   /** Existing book or manga with this Goodreads id or ISBN-13. */

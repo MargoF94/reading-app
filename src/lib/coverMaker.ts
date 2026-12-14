@@ -49,7 +49,7 @@ export interface CoverDesign {
 }
 
 export const DEFAULT_SERIES = 'Penguin Classics';
-/** On a fic's cover (fics here are from AO3). */
+/** On a fic's cover: the site it's from. */
 export const FIC_SERIES = 'Archive of Our Own';
 
 // ---- fonts ----

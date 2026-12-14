@@ -1,6 +1,7 @@
 // Covers for books, manga and fics without a picture: a faded gothic window in fog, a
 // couple of cracks, and the title in worn white capitals. Black, greys and off-white only.
 // Each item gets its own window, cracks and stretch of fog, always the same ones.
+import { siteOf, SITE_FULL_NAME } from './fics';
 import type { Item } from './types';
 
 /** A number from text (FNV-1a), the same every time. */
@@ -81,10 +82,11 @@ export interface CoverText {
 export function coverText(item: Item, series?: string): CoverText {
   if (item.type === 'fic') {
     const fandom = item.fic?.fandoms[0];
+    const site = SITE_FULL_NAME[siteOf(item)];
     return {
-      label: fandom ? shortFandom(fandom) : 'Archive of Our Own',
+      label: fandom ? shortFandom(fandom) : site,
       subtitle: shipLabel(item),
-      tagline: fandom ? 'Archive of Our Own' : undefined,
+      tagline: fandom ? site : undefined,
     };
   }
   const n = item.seriesNumber?.trim();

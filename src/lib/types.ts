@@ -48,9 +48,12 @@ export interface Purchase {
 
 export type Ao3Rating = 'general' | 'teen' | 'mature' | 'explicit' | 'not-rated';
 
+/** Where a fic is posted. */
+export type FicSite = 'ao3' | 'wattpad';
+
 export interface FicDetails {
   url?: string;
-  site: 'ao3';
+  site: FicSite;
   workId?: string;
   rating?: Ao3Rating;
   warnings: string[];
