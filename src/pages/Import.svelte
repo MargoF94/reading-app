@@ -77,7 +77,7 @@
   }
 </script>
 
-<h1>Import</h1>
+<h1 class="view-title">Import</h1>
 
 <div class="stack page">
   {#if pageError}<p class="error card" role="alert">{pageError}</p>{/if}

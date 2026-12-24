@@ -1,0 +1,905 @@
+/* ==========================================================================
+   Task Hub look (Settings → Look), from the Task Hub design system: calm on the surface, dark
+   mauve underneath. Light, square and quiet; colour and weight are kept for structure (charcoal)
+   and for what needs action (mauve-shadow). Cards are stamped plates with cut corners, group
+   headings are sewn-on patches, the bar is charcoal with a double rule. Light only.
+   Everything here sits under :root[data-skin='taskhub'] (set by App), which also outweighs the
+   pages' own scoped styles.
+   ========================================================================== */
+
+:root[data-skin='taskhub'] {
+  /* The design system's tokens. */
+  --th-bg: #f3f1f4;
+  --th-panel: #ece8ef;
+  --th-card: #ffffff;
+  --th-line: #d8d2dc;
+  --th-ink: #1c222c;
+  --th-mute: #5c6170;
+  --th-acc: #704559;
+  --th-acc-hover: #5f3a4b;
+  --th-mist: #e7e5ee;
+  --th-ok: #e1dbe6;
+  --th-warn: #ece4ea;
+  --th-sage: #c9c2cd;
+  --th-olive: #797084;
+  --th-char: #303e50;
+  --th-plate: #5b4356;
+  --th-lavender: #715a6b;
+  --th-chip: #efecf1;
+  --th-chip-high: #e3dde8;
+  --th-chip-today: #f1e5ec;
+  --th-nav-ink: #d9d3dd;
+  --th-nav-active: #e4d9e1;
+  --th-sigil: #c9bccf;
+  --th-header-pressed: #3e4c60;
+  --th-card-done: #f7f5f8;
+  --th-src: #6b6475;
+  --th-fog-veil: rgb(243 241 244 / 0.88);
+  --th-paper-veil: rgb(255 255 255 / 0.86);
+  --th-glass-12: rgb(255 255 255 / 0.12);
+  --th-glass-24: rgb(255 255 255 / 0.24);
+  --th-card-cut: 12px;
+  --font-blackletter: 'UnifrakturCook', 'Times New Roman', serif;
+  --font-condensed: 'Barlow Condensed', 'Helvetica Neue', Arial, 'Hiragino Sans', Meiryo, sans-serif;
+
+  /* The app's own colours and shapes, from them. */
+  --status-bar: #303e50;
+  --bg: var(--th-bg);
+  --surface: var(--th-card);
+  --surface-2: var(--th-panel);
+  --border: var(--th-line);
+  --text: var(--th-ink);
+  --text-2: var(--th-mute);
+  --accent: var(--th-acc);
+  --accent-contrast: #ffffff;
+  --accent-soft: var(--th-chip-today);
+  --star: var(--th-plate);
+  --ok: var(--th-plate);
+  --ok-soft: var(--th-ok);
+  --warn: var(--th-acc);
+  --danger: var(--th-acc);
+  --shadow: 0 10px 32px rgb(28 34 44 / 0.25);
+  --radius: 0px;
+  --radius-sm: 0px;
+  --font: 'Helvetica Neue', Arial, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+  color-scheme: light;
+}
+
+/* ---------- type ---------- */
+
+:root[data-skin='taskhub'] body {
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* Headings that name a place: blackletter. Names of books and people stay in the reading face. */
+:root[data-skin='taskhub'] .view-title {
+  font-family: var(--font-blackletter);
+  font-size: 36px;
+  font-weight: 700;
+  line-height: 1.3;
+  letter-spacing: 0;
+  color: var(--th-char);
+}
+
+:root[data-skin='taskhub'] h1:not(.view-title) {
+  font-family: var(--font);
+  font-size: 26px;
+  font-weight: 700;
+  color: var(--th-char);
+}
+
+:root[data-skin='taskhub'] h2 {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--th-char);
+}
+
+:root[data-skin='taskhub'] h3 {
+  font-size: 15px;
+}
+
+:root[data-skin='taskhub'] :focus-visible {
+  outline: 3px solid var(--th-acc);
+  outline-offset: 2px;
+}
+
+/* ---------- controls: square, outlined, condensed capitals ---------- */
+
+:root[data-skin='taskhub'] .btn {
+  min-height: 44px;
+  padding: 0 16px;
+  border: 1px solid var(--th-olive);
+  border-radius: 0;
+  background: var(--th-card);
+  color: var(--th-ink);
+  font-family: var(--font-condensed);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+:root[data-skin='taskhub'] .btn:hover {
+  background: var(--th-panel);
+}
+
+:root[data-skin='taskhub'] .btn.primary {
+  background: var(--th-acc);
+  border-color: var(--th-acc);
+  color: #ffffff;
+}
+
+:root[data-skin='taskhub'] .btn.primary:hover {
+  filter: none;
+  background: var(--th-acc-hover);
+}
+
+:root[data-skin='taskhub'] .btn.ghost {
+  background: transparent;
+  border-color: transparent;
+}
+
+:root[data-skin='taskhub'] .btn.ghost:hover {
+  background: var(--th-panel);
+}
+
+:root[data-skin='taskhub'] .btn.small {
+  min-height: 36px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+:root[data-skin='taskhub'] .btn.icon {
+  width: 44px;
+  padding: 0;
+}
+
+:root[data-skin='taskhub'] .btn.icon.small {
+  width: 36px;
+}
+
+:root[data-skin='taskhub'] .btn.danger,
+:root[data-skin='taskhub'] .btn.danger-text {
+  color: var(--th-acc);
+}
+
+:root[data-skin='taskhub'] input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+:root[data-skin='taskhub'] select,
+:root[data-skin='taskhub'] textarea {
+  min-height: 44px;
+  border: 1px solid var(--th-olive);
+  border-radius: 0;
+  background: var(--th-card);
+  font-size: 16px;
+}
+
+:root[data-skin='taskhub'] input:focus,
+:root[data-skin='taskhub'] select:focus,
+:root[data-skin='taskhub'] textarea:focus {
+  outline: 3px solid var(--th-acc);
+  outline-offset: 2px;
+}
+
+:root[data-skin='taskhub'] input[type='checkbox'],
+:root[data-skin='taskhub'] input[type='radio'],
+:root[data-skin='taskhub'] input[type='range'] {
+  accent-color: var(--th-acc);
+}
+
+/* Form labels: small and bold; hints under the field. */
+:root[data-skin='taskhub'] .field > span:first-child,
+:root[data-skin='taskhub'] .label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--th-mute);
+}
+
+/* Chips state one short fact: rectangles, no border. */
+:root[data-skin='taskhub'] .chip {
+  min-height: 20px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: 0;
+  background: var(--th-chip);
+  color: var(--th-plate);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+:root[data-skin='taskhub'] .chip.accent {
+  background: var(--th-chip-today);
+  color: var(--th-acc);
+  font-weight: 700;
+}
+
+/* Quiet boxes for sections; the cards you open or move are plates (below). */
+:root[data-skin='taskhub'] .card {
+  border: 1px solid var(--th-line);
+  border-radius: 0;
+  background: var(--th-card);
+}
+
+/* Progress: a square bar. */
+:root[data-skin='taskhub'] .progress .track {
+  height: 6px;
+  border-radius: 0;
+  background: var(--th-panel);
+}
+
+:root[data-skin='taskhub'] .progress .bar {
+  border-radius: 0;
+  background: var(--th-acc);
+}
+
+/* Floating surfaces round off a little and cast the one shadow. */
+:root[data-skin='taskhub'] dialog {
+  border-radius: 0;
+  background: var(--th-bg);
+}
+
+@media (min-width: 640px) {
+  :root[data-skin='taskhub'] dialog {
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+}
+
+:root[data-skin='taskhub'] dialog h2 {
+  font-size: 20px;
+  color: var(--th-ink);
+}
+
+:root[data-skin='taskhub'] .toast {
+  border-radius: 10px;
+  background: var(--th-ink);
+  color: var(--th-bg);
+  font-size: 14px;
+}
+
+:root[data-skin='taskhub'] .toast.error {
+  background: var(--th-acc);
+  color: #ffffff;
+}
+
+:root[data-skin='taskhub'] .menu {
+  border: 1px solid var(--th-olive);
+  border-radius: 0;
+  box-shadow: var(--shadow);
+}
+
+/* ---------- the charcoal bar ---------- */
+
+/* Phones: the bar on top (name, search, sync, settings) and the tabs below stay where they are. */
+@media (max-width: 899.98px) {
+  :root[data-skin='taskhub'] main {
+    padding-top: var(--sat);
+  }
+
+  :root[data-skin='taskhub'] .topbar {
+    gap: 0.15rem;
+    min-height: 56px;
+    margin: 0 -1rem 1rem;
+    padding: 0 0.6rem 0 1rem;
+    background: var(--th-char);
+    border-bottom: 4px double var(--th-olive);
+  }
+
+  :root[data-skin='taskhub'] .top-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+    color: #ffffff;
+    font-family: var(--font-blackletter);
+    font-size: 25px;
+    font-weight: 700;
+    line-height: 1;
+    text-decoration: none;
+    white-space: nowrap;
+  }
+
+  :root[data-skin='taskhub'] .topbar .search {
+    margin-right: 0;
+  }
+
+  :root[data-skin='taskhub'] .topbar .gear,
+  :root[data-skin='taskhub'] .topbar .sync {
+    color: var(--th-nav-ink);
+  }
+
+  :root[data-skin='taskhub'] .topbar .gear.active {
+    color: #ffffff;
+  }
+
+  :root[data-skin='taskhub'] .topbar .sync .text {
+    display: none;
+  }
+
+  /* The tabs: a light bar under a double rule, condensed capitals, the current one marked. */
+  :root[data-skin='taskhub'] .tabs {
+    background: var(--th-card);
+    border-top: 4px double var(--th-olive);
+  }
+
+  :root[data-skin='taskhub'] .tabs a {
+    border-top: 3px solid transparent;
+    color: var(--th-plate);
+    font-family: var(--font-condensed);
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+
+  :root[data-skin='taskhub'] .tabs a.active {
+    border-top-color: var(--th-char);
+    color: var(--th-char);
+  }
+}
+
+/* Wide screens: the sidebar becomes the bar across the top, as on the board it comes from. */
+@media (min-width: 900px) {
+  :root[data-skin='taskhub'] .shell {
+    display: block;
+  }
+
+  :root[data-skin='taskhub'] .side {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 22px;
+    height: auto;
+    min-height: 64px;
+    padding: var(--sat) max(2vw, 14px) 0;
+    background: var(--th-char);
+    color: #ffffff;
+    border-right: 0;
+    border-bottom: 4px double var(--th-olive);
+  }
+
+  :root[data-skin='taskhub'] .side a {
+    height: 64px;
+    padding: 0;
+    gap: 6px;
+    border-radius: 0;
+    border-bottom: 3px solid transparent;
+    background: none;
+    color: var(--th-nav-ink);
+    font-family: var(--font-condensed);
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  :root[data-skin='taskhub'] .side a:hover {
+    background: none;
+    color: #ffffff;
+  }
+
+  :root[data-skin='taskhub'] .side a.active {
+    background: none;
+    color: #ffffff;
+    border-bottom-color: var(--th-nav-active);
+  }
+
+  /* Tabs are words; search and settings are icons at the end. */
+  :root[data-skin='taskhub'] .side a:not(.brand) svg {
+    display: none;
+  }
+
+  :root[data-skin='taskhub'] .side a:is([data-nav='search'], [data-nav='settings']) {
+    order: 3;
+    width: 40px;
+    justify-content: center;
+  }
+
+  :root[data-skin='taskhub'] .side a:is([data-nav='search'], [data-nav='settings']) svg {
+    display: block;
+  }
+
+  :root[data-skin='taskhub'] .side a:is([data-nav='search'], [data-nav='settings']) .lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  :root[data-skin='taskhub'] .side .brand {
+    gap: 10px;
+    margin: 0 6px 0 0;
+    border-bottom: 0;
+    color: #ffffff;
+    font-family: var(--font-blackletter);
+    font-size: 27px;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+
+  :root[data-skin='taskhub'] .side .brand .brand-mark {
+    display: none;
+  }
+
+  :root[data-skin='taskhub'] .side-sync {
+    order: 2;
+    margin: 0 0 0 auto;
+    color: var(--th-nav-ink);
+  }
+
+  :root[data-skin='taskhub'] .side-sync .sync {
+    color: var(--th-nav-ink);
+  }
+
+  :root[data-skin='taskhub'] main {
+    padding: 22px max(2vw, 14px) 48px;
+  }
+
+  :root[data-skin='taskhub'] main:not(.wide) {
+    max-width: 1120px;
+  }
+}
+
+:root[data-skin='taskhub'] .sigil {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: var(--th-sigil);
+  stroke-width: 1.5;
+}
+
+/* ---------- stamped plates: the cards you open or move ---------- */
+
+/* The edge and the face are drawn behind the card (so menus inside it aren't clipped):
+   a 1px edge in plate, the top-left and bottom-right corners cut. The edge darkens on hover. */
+:root[data-skin='taskhub'] :is(.bcard, .card.now) {
+  position: relative;
+  isolation: isolate;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-skin='taskhub'] :is(.bcard, .card.now)::before,
+:root[data-skin='taskhub'] :is(.bcard, .card.now)::after {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  pointer-events: none;
+}
+
+:root[data-skin='taskhub'] :is(.bcard, .card.now)::before {
+  inset: 0;
+  background: var(--th-plate);
+  clip-path: polygon(
+    var(--th-card-cut) 0,
+    100% 0,
+    100% calc(100% - var(--th-card-cut)),
+    calc(100% - var(--th-card-cut)) 100%,
+    0 100%,
+    0 var(--th-card-cut)
+  );
+  transition: background 0.15s;
+}
+
+:root[data-skin='taskhub'] :is(.bcard, .card.now)::after {
+  inset: 1px;
+  background: var(--th-card);
+  clip-path: polygon(
+    calc(var(--th-card-cut) - 1px) 0,
+    100% 0,
+    100% calc(100% - var(--th-card-cut) + 1px),
+    calc(100% - var(--th-card-cut) + 1px) 100%,
+    0 100%,
+    0 calc(var(--th-card-cut) - 1px)
+  );
+}
+
+:root[data-skin='taskhub'] :is(.bcard, .card.now):hover::before {
+  background: var(--th-char);
+}
+
+/* Cards drop the chamfer while focused so the ring shows. */
+:root[data-skin='taskhub'] .bcard:focus-within::before,
+:root[data-skin='taskhub'] .bcard:focus-within::after {
+  clip-path: none;
+}
+
+/* ---------- the board ---------- */
+
+:root[data-skin='taskhub'] .board .tlabel {
+  font-family: var(--font-condensed);
+  font-size: 15px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--th-plate);
+}
+
+:root[data-skin='taskhub'] .board .lanes {
+  gap: 18px;
+}
+
+:root[data-skin='taskhub'] .board .lane {
+  gap: 12px;
+  border-radius: 0;
+}
+
+/* Column heads are sewn-on patches: white, a double rule in charcoal, the name in blackletter. */
+:root[data-skin='taskhub'] .board .lh {
+  gap: 10px;
+  padding: 6px 12px;
+  border: 3px double var(--th-char);
+  border-radius: 0;
+  background: var(--th-card);
+}
+
+:root[data-skin='taskhub'] .board .lh h2 {
+  font-family: var(--font-blackletter);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--th-char);
+}
+
+:root[data-skin='taskhub'] .board .jp {
+  display: inline;
+  font-family: var(--font-condensed);
+  font-size: 15px;
+  font-weight: 500;
+  color: var(--th-plate);
+}
+
+:root[data-skin='taskhub'] .board .count {
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  background: var(--th-char);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+/* The column in progress goes dark. */
+:root[data-skin='taskhub'] .board .lane-reading .lh {
+  background: var(--th-char);
+  border-color: var(--th-char);
+}
+
+:root[data-skin='taskhub'] .board .lane-reading .lh h2 {
+  color: #ffffff;
+}
+
+:root[data-skin='taskhub'] .board .lane-reading .jp {
+  color: var(--th-nav-active);
+}
+
+:root[data-skin='taskhub'] .board .lane-reading .count {
+  background: var(--th-card);
+  color: var(--th-char);
+}
+
+:root[data-skin='taskhub'] .board .ls {
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--th-mute);
+}
+
+:root[data-skin='taskhub'] .board .empty {
+  padding: 14px 10px;
+  border: 1px dashed var(--th-olive);
+  border-radius: 0;
+  background: var(--th-paper-veil);
+  color: var(--th-plate);
+  font-size: 13px;
+}
+
+:root[data-skin='taskhub'] .board .lane.over {
+  outline: 3px dashed var(--th-acc);
+}
+
+:root[data-skin='taskhub'] .board .foot {
+  font-family: var(--font-condensed);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--th-acc);
+}
+
+/* A card: source line, title, author, chips. */
+:root[data-skin='taskhub'] .bcard .body {
+  padding: 13px 44px 15px 14px;
+}
+
+:root[data-skin='taskhub'] .bcard .src {
+  font-size: 12px;
+  color: var(--th-src);
+}
+
+:root[data-skin='taskhub'] .bcard .t {
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+:root[data-skin='taskhub'] .bcard .by {
+  font-size: 13px;
+  color: var(--th-mute);
+}
+
+:root[data-skin='taskhub'] .bcard .chips {
+  gap: 6px;
+}
+
+:root[data-skin='taskhub'] .bcard .chip {
+  height: 20px;
+  padding: 0 6px;
+  border-radius: 0;
+  background: var(--th-chip);
+  color: var(--th-plate);
+  font-size: 12px;
+  line-height: 20px;
+}
+
+:root[data-skin='taskhub'] .bcard .chip.plan.today {
+  background: var(--th-chip-today);
+  color: var(--th-acc);
+  font-weight: 700;
+}
+
+:root[data-skin='taskhub'] .bcard .bar {
+  height: 4px;
+  border-radius: 0;
+  background: var(--th-panel);
+}
+
+:root[data-skin='taskhub'] .bcard .bar i {
+  background: var(--th-acc);
+}
+
+:root[data-skin='taskhub'] .bcard .move {
+  width: 36px;
+  height: 36px;
+  border-radius: 0;
+  color: var(--th-plate);
+}
+
+:root[data-skin='taskhub'] .bcard .move:hover,
+:root[data-skin='taskhub'] .bcard .move[aria-expanded='true'] {
+  background: var(--th-panel);
+  color: var(--th-ink);
+}
+
+:root[data-skin='taskhub'] .bcard .menu {
+  border-radius: 0;
+}
+
+:root[data-skin='taskhub'] .bcard .menu .mhead {
+  font-family: var(--font-condensed);
+  font-size: 13px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--th-plate);
+}
+
+:root[data-skin='taskhub'] .bcard .menu button {
+  border-radius: 0;
+}
+
+/* Cards being read are filled charcoal. */
+:root[data-skin='taskhub'] .bcard.col-reading::before,
+:root[data-skin='taskhub'] .bcard.col-reading::after {
+  background: var(--th-char);
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading:hover::before {
+  background: var(--th-plate);
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading .body {
+  color: #ffffff;
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading :is(.src, .by) {
+  color: var(--th-nav-active);
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading .chip {
+  background: var(--th-glass-12);
+  color: var(--th-nav-active);
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading .chip.plan.today {
+  background: var(--th-glass-24);
+  color: #ffffff;
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading .bar {
+  background: var(--th-glass-12);
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading .bar i {
+  background: var(--th-nav-active);
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading .move {
+  color: var(--th-nav-active);
+}
+
+:root[data-skin='taskhub'] .bcard.col-reading .move:hover,
+:root[data-skin='taskhub'] .bcard.col-reading .move[aria-expanded='true'] {
+  background: var(--th-header-pressed);
+  color: #ffffff;
+}
+
+/* Done cards: a sage edge, a softer face, the title quieter. */
+:root[data-skin='taskhub'] .bcard.col-read::before {
+  background: var(--th-sage);
+}
+
+:root[data-skin='taskhub'] .bcard.col-read::after {
+  background: var(--th-card-done);
+}
+
+:root[data-skin='taskhub'] .bcard.col-read .t {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--th-plate);
+}
+
+:root[data-skin='taskhub'] .bcard.col-read .chip.done {
+  padding: 0;
+  background: transparent;
+}
+
+/* Phone tabs for the columns. */
+:root[data-skin='taskhub'] .board .switch {
+  background: var(--th-fog-veil);
+}
+
+:root[data-skin='taskhub'] .board .switch button {
+  min-height: 40px;
+  border: 1px solid var(--th-olive);
+  border-radius: 0;
+  background: var(--th-card);
+  color: var(--th-ink);
+  font-family: var(--font-condensed);
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+:root[data-skin='taskhub'] .board .switch button.on {
+  background: var(--th-char);
+  border-color: var(--th-char);
+  color: #ffffff;
+}
+
+/* The columns menu is a small double-ruled panel. */
+:root[data-skin='taskhub'] .cols .panel {
+  border: 3px double var(--th-char);
+  border-radius: 0;
+}
+
+:root[data-skin='taskhub'] .cols .ptitle {
+  font-family: var(--font-blackletter);
+  font-size: 27px;
+  font-weight: 700;
+  color: var(--th-char);
+}
+
+/* ---------- Home ---------- */
+
+/* Group headings are patches too. */
+:root[data-skin='taskhub'] .blocks > section > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border: 3px double var(--th-char);
+  background: var(--th-card);
+  font-family: var(--font-blackletter);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+:root[data-skin='taskhub'] .blocks > section > h2 :is(.small, .muted) {
+  margin-left: auto;
+  font-family: var(--font);
+  font-size: 13px;
+}
+
+:root[data-skin='taskhub'] .card.now .title {
+  font-size: 17px;
+  font-weight: 700;
+}
+
+:root[data-skin='taskhub'] .stat {
+  border-radius: 0;
+}
+
+/* ---------- Library and other lists ---------- */
+
+:root[data-skin='taskhub'] .shelves button,
+:root[data-skin='taskhub'] .browse-nav a {
+  border-radius: 0;
+  font-family: var(--font-condensed);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+:root[data-skin='taskhub'] .view .btn.on {
+  background: var(--th-char);
+  border-color: var(--th-char);
+  color: #ffffff;
+}
+
+/* ---------- the rest: square, flat, no washes ---------- */
+
+/* Numbers and titles read in the one reading face. */
+:root[data-skin='taskhub'] {
+  --font-serif: var(--font);
+}
+
+/* Covers: square, flat, with a hairline so pale ones keep their edge. */
+:root[data-skin='taskhub'] .cover {
+  border-radius: 0;
+  box-shadow: 0 0 0 1px var(--th-line);
+}
+
+/* A book page keeps the look's own colours: no wash of the cover's colour. */
+:root[data-skin='taskhub'] .item-page .wash {
+  display: none;
+}
+
+:root[data-skin='taskhub'] .item-page.tinted {
+  --accent: var(--th-acc);
+  --accent-soft: var(--th-chip-today);
+}
+
+/* Little chips and pills elsewhere are rectangles too. */
+:root[data-skin='taskhub'] :is(.cchip, .pchip, .tchip, .chip-btn, .pill, .tag, .key, .cover-hint, .pick) {
+  border-radius: 0;
+}
+
+:root[data-skin='taskhub'] :is(.cchip, .pchip, .tchip).add,
+:root[data-skin='taskhub'] .cchip.add {
+  border-color: var(--th-olive);
+}
+
+:root[data-skin='taskhub'] .meter :is(.track, .fill) {
+  border-radius: 0;
+}
+
+/* A field that holds several picks: the box is the control; its input inside has no border. */
+:root[data-skin='taskhub'] .combo.multiple .control {
+  border: 1px solid var(--th-olive);
+  border-radius: 0;
+  background: var(--th-card);
+}
+
+:root[data-skin='taskhub'] .combo.multiple input {
+  min-height: 40px;
+  border: 0;
+}
+
+:root[data-skin='taskhub'] .combo.multiple input:focus {
+  outline: none;
+}
+
+:root[data-skin='taskhub'] .combo.multiple .control:focus-within {
+  outline: 3px solid var(--th-acc);
+  outline-offset: 2px;
+}

@@ -29,7 +29,7 @@
 </script>
 
 <div class="row head">
-  <h1>Lists</h1>
+  <h1 class="view-title">Lists</h1>
   {#if !creating}<button type="button" class="btn primary" onclick={() => (creating = true)}>+ New list</button>{/if}
 </div>
 <BrowseNav current="lists" />

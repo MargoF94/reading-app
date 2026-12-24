@@ -68,7 +68,7 @@
   <WordReview />
 {:else}
 <div class="row head">
-  <h1>{tab === 'quotes' ? 'Quotes' : 'Vocabulary'}</h1>
+  <h1 class="view-title">{tab === 'quotes' ? 'Quotes' : 'Vocabulary'}</h1>
   <span class="row head-end">
     <span class="small muted">{tab === 'quotes' ? plural(library.quotes.length, 'quote') : plural(library.vocabulary.length, 'word')}</span>
     {#if tab === 'words' && library.vocabulary.length}

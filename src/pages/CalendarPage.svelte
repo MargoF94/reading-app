@@ -163,7 +163,7 @@
 </script>
 
 <div class="row head">
-  <h1>Calendar</h1>
+  <h1 class="view-title">Calendar</h1>
   <button type="button" class="btn primary" onclick={() => openNew()}><Icon name="plus" size={18} /> Schedule</button>
 </div>
 

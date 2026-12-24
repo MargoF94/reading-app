@@ -143,7 +143,7 @@
 </script>
 
 <div class="row head">
-  <h1>Library</h1>
+  <h1 class="view-title">Library</h1>
   <span class="head-end">
     <span class="muted small">{plural(results.length, 'item')}</span>
     {#if library.items.length}

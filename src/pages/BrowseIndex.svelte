@@ -22,7 +22,7 @@
   const icons = $derived(kind === 'series' && entries.some((e) => seriesOf(e.key)?.images?.length));
 </script>
 
-<h1>{info?.label ?? 'Browse'}</h1>
+<h1 class="view-title">{info?.label ?? 'Browse'}</h1>
 <BrowseNav current={kind} />
 
 {#if entries.length === 0}

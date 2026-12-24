@@ -55,11 +55,34 @@
     place: 'M12 21.5s7-6.1 7-11.5a7 7 0 1 0-14 0c0 5.4 7 11.5 7 11.5zM12 12.5a2.5 2.5 0 1 0 0-5 2.5 2.5 0 0 0 0 5z',
     timeline: 'M6 3v18M4 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M11 7h9M11 12h6M11 17h9',
   };
+
+  // The Task Hub look's own line icons, where it has one (its rects and circles drawn as paths).
+  const TASKHUB: Record<string, string> = {
+    plus: 'M12 5v14M5 12h14',
+    calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4',
+    check: 'm5 12 5 5 9-11',
+    close: 'M6 6l12 12M18 6 6 18',
+    copy: 'M9 9h11v11H9zM5 15V4h11',
+    quote: 'M4 4v16M9 7h11M9 12h11M9 17h7',
+    link: 'M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1',
+    external: 'M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5',
+    clock: 'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0zM12 7v5l3 2',
+    chevron: 'm6 9 6 6 6-6',
+    repeat: 'M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3',
+    sync: 'M20 11a8 8 0 0 0-14.9-3M4 13a8 8 0 0 0 14.9 3M4 4v4h4M20 20v-4h-4',
+    image: 'M3 4h18v16H3zm0 12 5-5 4 4 3-3 6 6M17.6 9a1.6 1.6 0 1 1-3.2 0 1.6 1.6 0 0 1 3.2 0z',
+    edit: 'M4 20h4L19 9l-4-4L4 16z',
+    alert: 'M12 3 2 20h20zM12 10v4M12 17h.01',
+  };
 </script>
 
 <script lang="ts">
+  import { skin } from '../lib/skin.svelte';
+
   // `filled`: solid rather than outlined (e.g. a pin that is on).
   let { name, size = 20, label, filled = false }: { name: string; size?: number; label?: string; filled?: boolean } = $props();
+  const taskHub = $derived(skin.current === 'taskhub');
+  const d = $derived((taskHub && TASKHUB[name]) || PATHS[name]);
 </script>
 
 <svg
@@ -68,12 +91,12 @@
   viewBox="0 0 24 24"
   fill={filled ? 'currentColor' : 'none'}
   stroke="currentColor"
-  stroke-width="1.9"
+  stroke-width={taskHub ? (size <= 12 ? 2.5 : 2) : 1.9}
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden={label ? undefined : 'true'}
   role={label ? 'img' : undefined}
   aria-label={label}
 >
-  <path d={PATHS[name]} stroke-width={name === 'grip' ? 3 : undefined} />
+  <path {d} stroke-width={name === 'grip' ? 3 : undefined} />
 </svg>

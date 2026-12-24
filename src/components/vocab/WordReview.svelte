@@ -104,7 +104,7 @@
   {#if !queue}
     <!-- Before starting: how many are due, and in which language. -->
     <div class="card intro">
-      <h1>Word review</h1>
+      <h1 class="view-title">Word review</h1>
       {#if library.vocabulary.length === 0}
         <p class="muted">No words yet. Save words from your books and fics (in the reader, or a book’s Words section), then come back to review them.</p>
       {:else if due.length === 0}

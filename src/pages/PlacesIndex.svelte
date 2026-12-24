@@ -49,7 +49,7 @@
   }
 </script>
 
-<h1>Library</h1>
+<h1 class="view-title">Library</h1>
 <BrowseNav current="places" />
 
 <div class="tools">

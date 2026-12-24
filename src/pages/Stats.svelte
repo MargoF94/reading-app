@@ -135,7 +135,7 @@
 </script>
 
 <div class="row head">
-  <h1>Stats</h1>
+  <h1 class="view-title">Stats</h1>
   <a href="#/stats/year/{year}">Your {year} in books →</a>
 </div>
 

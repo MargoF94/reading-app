@@ -13,7 +13,8 @@
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import type { Currency, Theme } from '../lib/types';
+  import { SKINS, lightOnly } from '../lib/skin.svelte';
+  import type { Currency, Skin, Theme } from '../lib/types';
   import { nowIso, plural, today } from '../lib/util';
 
   // Guess the GitHub user from the Pages address (<user>.github.io).
@@ -123,7 +124,7 @@
   }
 </script>
 
-<h1>Settings</h1>
+<h1 class="view-title">Settings</h1>
 
 <div class="stack">
   <section class="card stack">
@@ -183,12 +184,28 @@
     <h2>Preferences</h2>
     <div class="grid-2">
       <label class="field">
+        <span>Look</span>
+        <select value={library.settings.skin ?? 'classic'} onchange={(e) => library.saveSettings({ skin: e.currentTarget.value as Skin })}>
+          {#each SKINS as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
+        </select>
+        {#if SKINS.find((k) => k.value === library.settings.skin)?.hint}
+          <span class="small muted">{SKINS.find((k) => k.value === library.settings.skin)?.hint}</span>
+        {/if}
+      </label>
+      <label class="field">
         <span>Theme</span>
-        <select value={library.settings.theme} onchange={(e) => library.saveSettings({ theme: e.currentTarget.value as Theme })}>
+        <select
+          value={library.settings.theme}
+          disabled={lightOnly(library.settings.skin)}
+          onchange={(e) => library.saveSettings({ theme: e.currentTarget.value as Theme })}
+        >
           <option value="system">Match device</option>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
+        {#if lightOnly(library.settings.skin)}
+          <span class="small muted">This look is light only. Your theme comes back when you switch to Classic.</span>
+        {/if}
       </label>
       <label class="field">
         <span>Default currency</span>
@@ -214,9 +231,13 @@
       <input
         type="checkbox"
         checked={library.settings.coverTint !== false}
+        disabled={lightOnly(library.settings.skin)}
         onchange={(e) => library.saveSettings({ coverTint: e.currentTarget.checked })}
       />
-      Colour book pages with their cover’s colour
+      <span>
+        Colour book pages with their cover’s colour
+        {#if lightOnly(library.settings.skin)}<span class="small muted"><br />The Task Hub look keeps pages in its own colours.</span>{/if}
+      </span>
     </label>
   </section>
 

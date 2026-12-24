@@ -118,7 +118,7 @@
 </script>
 
 <div class="row page-head">
-  <h1>Home</h1>
+  <h1 class="view-title">Home</h1>
   {#if library.items.length}
     <button type="button" class="btn ghost small" onclick={() => (customizing = true)}>
       <Icon name="sliders" size={18} /> Customize
