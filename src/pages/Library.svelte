@@ -189,6 +189,7 @@
         <Icon name={v.icon} size={18} />
       </button>
     {/each}
+    <a class="btn icon" href="#/board" aria-label="Board: books in columns by status" title="Board"><Icon name="board" size={18} /></a>
   </div>
 </div>
 

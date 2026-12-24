@@ -345,6 +345,21 @@ class Library {
     }
   }
 
+  /**
+   * Puts a book back as it was before a status change (Undo): its read-throughs, its pin and
+   * "read in another edition", and any planned reading time the change removed.
+   */
+  async restoreStatus(before: { item: Item; readings: Reading[]; sessions?: ReadingSession[] }): Promise<void> {
+    const keep = new Set(before.readings.map((r) => r.id));
+    await this.remove('readings', this.readings(before.item.id).filter((r) => !keep.has(r.id)));
+    await this.put('readings', before.readings.map((r) => ({ ...r, deleted: undefined })));
+    const now = this.item(before.item.id);
+    if (now && (now.pinnedAt !== before.item.pinnedAt || now.otherEdition !== before.item.otherEdition)) {
+      await this.put('items', [{ ...now, pinnedAt: before.item.pinnedAt, otherEdition: before.item.otherEdition }]);
+    }
+    if (before.sessions?.length) await this.put('schedule', before.sessions.map((s) => ({ ...s, deleted: undefined })));
+  }
+
   /** Pins an item to the top of Home, or unpins it. */
   async setPinned(item: Item, pinned: boolean): Promise<void> {
     const fresh = this.item(item.id);

@@ -9,6 +9,7 @@
   import { toasts } from './lib/toast.svelte';
   import BrowseDetail from './pages/BrowseDetail.svelte';
   import BrowseIndex from './pages/BrowseIndex.svelte';
+  import BoardPage from './pages/BoardPage.svelte';
   import Home from './pages/Home.svelte';
   import ListPage from './pages/ListPage.svelte';
   import ListsPage from './pages/ListsPage.svelte';
@@ -129,7 +130,10 @@
   // Phones show Settings as a gear in the top bar; the sidebar lists it.
   const SETTINGS = { href: '#/settings', icon: 'settings', label: 'Settings', match: (s: string[]) => s[0] === 'settings' };
   const SEARCH = { href: '#/search', icon: 'search', label: 'Search', match: (s: string[]) => s[0] === 'search' };
-  const SIDE_NAV = [SEARCH, ...NAV, SETTINGS];
+  // The board has its own place in the sidebar; on phones it's reached from Library (its tab lights up).
+  const BOARD = { href: '#/board', icon: 'board', label: 'Board', match: (s: string[]) => s[0] === 'board' };
+  const SIDE_NAV = [SEARCH, NAV[0], NAV[1], BOARD, ...NAV.slice(2), SETTINGS];
+  const tabOn = (n: (typeof NAV)[number], s: string[]) => n.match(s) || (n.href === '#/library' && s[0] === 'board');
 
   const seg = $derived(router.route.segments);
 </script>
@@ -162,7 +166,7 @@
     <div class="side-sync"><SyncBadge /></div>
   </nav>
 
-  <main>
+  <main class:wide={seg[0] === 'board'}>
     <div class="topbar">
       <a
         class="gear search"
@@ -234,6 +238,8 @@
       {#key seg[1] + '/' + seg[2]}<BrowseDetail kind={seg[1] as BrowseKind} key={seg[2]} />{/key}
     {:else if seg[0] === 'browse' && kindInfo(seg[1])}
       {#key seg[1]}<BrowseIndex kind={seg[1] as BrowseKind} />{/key}
+    {:else if seg[0] === 'board'}
+      <BoardPage />
     {:else if seg[0] === 'search'}
       <SearchPage />
     {:else if seg[0] === 'calendar'}
@@ -260,7 +266,7 @@
 
   <nav class="tabs" aria-label="Main">
     {#each NAV as n (n.href)}
-      <a href={n.href} class:active={n.match(seg)} aria-current={n.match(seg) ? 'page' : undefined}>
+      <a href={n.href} class:active={tabOn(n, seg)} aria-current={tabOn(n, seg) ? 'page' : undefined}>
         <Icon name={n.icon} size={22} />
         <span>{n.label}</span>
       </a>
@@ -291,6 +297,11 @@
     max-width: 1120px;
     margin: 0 auto;
     padding: calc(0.5rem + var(--sat)) 1rem calc(var(--nav-h) + 1.5rem + env(safe-area-inset-bottom));
+  }
+
+  /* The board uses the whole width for its columns. */
+  main.wide {
+    max-width: none;
   }
 
   /* The background picture, behind everything, muted by a veil of the page's own colour

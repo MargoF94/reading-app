@@ -434,6 +434,12 @@ export interface ReadingSession extends BaseRecord {
 
 export type Theme = 'system' | 'light' | 'dark';
 
+/** How the app looks: its own look, or Task Hub (square, light, stamped-plate cards); see lib/skin.ts. */
+export type Skin = 'classic' | 'taskhub';
+
+/** A column of the board (lib/board.ts). */
+export type BoardColumnId = 'want' | 'scheduled' | 'reading' | 'read';
+
 export interface Settings extends BaseRecord {
   id: 'settings';
   theme: Theme;
@@ -460,6 +466,10 @@ export interface Settings extends BaseRecord {
   homeSections?: { id: string; hidden?: boolean }[];
   /** A picture behind the app's pages (unset: none); see lib/background.ts. */
   background?: AppBackground;
+  /** How the app looks (unset: classic). */
+  skin?: Skin;
+  /** The board's columns you've hidden (unset: none). */
+  board?: { hidden?: BoardColumnId[] };
 }
 
 /** A picture behind the app's pages, and how it's shown. */
