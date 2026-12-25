@@ -434,8 +434,11 @@ export interface ReadingSession extends BaseRecord {
 
 export type Theme = 'system' | 'light' | 'dark';
 
-/** How the app looks: its own look, or Task Hub (square, light, stamped-plate cards); see lib/skin.ts. */
-export type Skin = 'classic' | 'taskhub';
+/**
+ * How the app looks: its own classic look, or one of the Arcadia looks (Rose Mist, Feathered Dusk,
+ * Veridian & Gold); see lib/skin.svelte.ts. 'taskhub' was the first Arcadia look and now shows as Rose Mist.
+ */
+export type Skin = 'classic' | 'mist' | 'dusk' | 'garden' | 'taskhub';
 
 /** A column of the board (lib/board.ts). */
 export type BoardColumnId = 'want' | 'scheduled' | 'reading' | 'read';

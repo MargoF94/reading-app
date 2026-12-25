@@ -13,7 +13,7 @@
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
-  import { SKINS, lightOnly } from '../lib/skin.svelte';
+  import { LOOKS, lookOf } from '../lib/skin.svelte';
   import type { Currency, Skin, Theme } from '../lib/types';
   import { nowIso, plural, today } from '../lib/util';
 
@@ -100,6 +100,8 @@
   }
 
   const lastSynced = $derived(sync.lastSyncedAt ? new Date(sync.lastSyncedAt).toLocaleString() : 'never');
+  const look = $derived(lookOf(library.settings));
+  const lookInfo = $derived(LOOKS.find((k) => k.value === look));
 
   let googleKey = $state(library.settings.googleBooksKey ?? '');
 
@@ -185,26 +187,24 @@
     <div class="grid-2">
       <label class="field">
         <span>Look</span>
-        <select value={library.settings.skin ?? 'classic'} onchange={(e) => library.saveSettings({ skin: e.currentTarget.value as Skin })}>
-          {#each SKINS as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
+        <select value={look} onchange={(e) => library.saveSettings({ skin: e.currentTarget.value as Skin })}>
+          {#each LOOKS as k (k.value)}<option value={k.value}>{k.label}</option>{/each}
         </select>
-        {#if SKINS.find((k) => k.value === library.settings.skin)?.hint}
-          <span class="small muted">{SKINS.find((k) => k.value === library.settings.skin)?.hint}</span>
-        {/if}
+        {#if lookInfo?.hint}<span class="small muted">{lookInfo.hint}</span>{/if}
       </label>
       <label class="field">
         <span>Theme</span>
         <select
           value={library.settings.theme}
-          disabled={lightOnly(library.settings.skin)}
+          disabled={!!lookInfo?.theme}
           onchange={(e) => library.saveSettings({ theme: e.currentTarget.value as Theme })}
         >
           <option value="system">Match device</option>
           <option value="light">Light</option>
           <option value="dark">Dark</option>
         </select>
-        {#if lightOnly(library.settings.skin)}
-          <span class="small muted">This look is light only. Your theme comes back when you switch to Classic.</span>
+        {#if lookInfo?.theme}
+          <span class="small muted">{lookInfo.label} is {lookInfo.theme} of its own. Your theme comes back with Classic.</span>
         {/if}
       </label>
       <label class="field">
@@ -231,12 +231,12 @@
       <input
         type="checkbox"
         checked={library.settings.coverTint !== false}
-        disabled={lightOnly(library.settings.skin)}
+        disabled={look !== 'classic'}
         onchange={(e) => library.saveSettings({ coverTint: e.currentTarget.checked })}
       />
       <span>
         Colour book pages with their cover’s colour
-        {#if lightOnly(library.settings.skin)}<span class="small muted"><br />The Task Hub look keeps pages in its own colours.</span>{/if}
+        {#if look !== 'classic'}<span class="small muted"><br />{lookInfo?.label} keeps pages in its own colours.</span>{/if}
       </span>
     </label>
   </section>

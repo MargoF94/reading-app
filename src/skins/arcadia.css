@@ -1,0 +1,929 @@
+/* ==========================================================================
+   The Arcadia looks (Settings → Look), after Sleep Token's Even in Arcadia: pink blossom through
+   fog, the colour-reversed flamingo, dark robes, carved stone and the two houses. Soft and quiet:
+   frosted glass cards with a little rounding, hairlines and fine stitched frames, carved Roman
+   capitals (Cinzel) and a classical serif (Cormorant Garamond), soft ink instead of black.
+   App sets data-skin="arcadia" and data-palette (mist, dusk, garden) on <html>; the palettes
+   below give each its colours, the rest is shared. These selectors outweigh pages' scoped styles.
+   ========================================================================== */
+
+/* ---------- palettes ---------- */
+
+/* Rose Mist: pink blossom through morning fog. Light. */
+:root[data-skin='arcadia'][data-palette='mist'] {
+  --v-bg: #f4eff1;
+  --v-panel: #ede4e8;
+  --v-card: #fdfafb;
+  --v-line: #e8dde1;
+  --v-edge: #d9c6cd;
+  --v-rule: #cdb6be;
+  --v-ink: #3d3137;
+  --v-mute: #75666e;
+  --v-acc: #9c5f72;
+  --v-acc-deep: #85505f;
+  --v-acc-ink: #ffffff;
+  --v-acc-soft: #f3e2e7;
+  --v-acc-line: #d8a9b7;
+  --v-acc-text: #8a4f61;
+  --v-chip: rgb(241 233 236 / 0.85);
+  --v-sigil: #9c5f72;
+  --v-toast: #3d3137;
+  --v-toast-ink: #f4eff1;
+  --v-today: #8a4f61;
+  --v-today-bg: #f3e2e7;
+  /* glass */
+  --g-face: rgb(253 250 251 / 0.58);
+  --g-strong: rgb(251 247 248 / 0.76);
+  --g-edge: rgb(255 255 255 / 0.75);
+  --g-line: rgb(61 49 55 / 0.1);
+  --g-hi: rgb(255 255 255 / 0.65);
+  --g-drop: rgb(61 49 55 / 0.09);
+  --g-reading: rgb(251 234 240 / 0.62);
+  --g-done: rgb(253 250 251 / 0.4);
+  /* the mist behind the glass when there's no picture */
+  --v-glow-1: rgb(233 189 203 / 0.6);
+  --v-glow-2: rgb(203 197 220 / 0.5);
+  --v-glow-3: rgb(212 224 214 / 0.45);
+}
+
+/* Feathered Dusk: ash and bone, blush and a thread of old gold. Dark. */
+:root[data-skin='arcadia'][data-palette='dusk'] {
+  color-scheme: dark;
+  --v-bg: #1d1b1e;
+  --v-panel: #262327;
+  --v-card: #29252a;
+  --v-line: #383237;
+  --v-edge: #4a4047;
+  --v-rule: #8c7651;
+  --v-ink: #ece4e6;
+  --v-mute: #b9acb3;
+  --v-acc: #e2a5b4;
+  --v-acc-deep: #eeb9c6;
+  --v-acc-ink: #2a1c22;
+  --v-acc-soft: #3a2a31;
+  --v-acc-line: #9a6878;
+  --v-acc-text: #efb8c5;
+  --v-chip: rgb(255 255 255 / 0.07);
+  --v-sigil: #b59a68;
+  --v-toast: #ece4e6;
+  --v-toast-ink: #1d1b1e;
+  --v-today: #efb8c5;
+  --v-today-bg: rgb(226 165 180 / 0.16);
+  --g-face: rgb(41 37 42 / 0.56);
+  --g-strong: rgb(33 30 34 / 0.78);
+  --g-edge: rgb(255 255 255 / 0.09);
+  --g-line: rgb(0 0 0 / 0.3);
+  --g-hi: rgb(255 255 255 / 0.06);
+  --g-drop: rgb(0 0 0 / 0.32);
+  --g-reading: rgb(78 46 59 / 0.5);
+  --g-done: rgb(41 37 42 / 0.36);
+  --v-glow-1: rgb(122 58 82 / 0.38);
+  --v-glow-2: rgb(66 82 68 / 0.32);
+  --v-glow-3: rgb(150 120 70 / 0.18);
+}
+
+/* Veridian & Gold: feather-beige stone, veridian green, gilt hairlines. Light. */
+:root[data-skin='arcadia'][data-palette='garden'] {
+  --v-bg: #f1ece3;
+  --v-panel: #e9e2d5;
+  --v-card: #fbf8f2;
+  --v-line: #e3dacb;
+  --v-edge: #d3c5a8;
+  --v-rule: #b0935c;
+  --v-ink: #24302b;
+  --v-mute: #5f6a63;
+  --v-acc: #2f5a4a;
+  --v-acc-deep: #244a3c;
+  --v-acc-ink: #fbf8f2;
+  --v-acc-soft: #e4ece6;
+  --v-acc-line: #9db5a8;
+  --v-acc-text: #2b5243;
+  --v-chip: rgb(239 232 220 / 0.85);
+  --v-sigil: #b0935c;
+  --v-toast: #24302b;
+  --v-toast-ink: #f1ece3;
+  --v-today: #8e5262;
+  --v-today-bg: #f3e4e8;
+  --g-face: rgb(251 248 242 / 0.58);
+  --g-strong: rgb(248 244 236 / 0.78);
+  --g-edge: rgb(255 255 255 / 0.75);
+  --g-line: rgb(36 48 43 / 0.1);
+  --g-hi: rgb(255 255 255 / 0.65);
+  --g-drop: rgb(36 48 43 / 0.09);
+  --g-reading: rgb(232 241 235 / 0.64);
+  --g-done: rgb(251 248 242 / 0.4);
+  --v-glow-1: rgb(176 147 92 / 0.24);
+  --v-glow-2: rgb(122 162 138 / 0.3);
+  --v-glow-3: rgb(214 172 182 / 0.24);
+  /* Carved capitals for page titles; the serif, in title case, for column heads. */
+  --v-title-font: var(--font-carved);
+  --v-title-size: 34px;
+  --v-title-track: 0.08em;
+  --v-col-font: var(--font-classic);
+  --v-col-size: 23px;
+  --v-col-weight: 600;
+  --v-col-track: 0.01em;
+  --v-col-case: none;
+}
+
+/* ---------- shared: fonts, the app's own colours and shapes ---------- */
+
+:root[data-skin='arcadia'] {
+  --font-carved: 'Cinzel', 'Trajan Pro', 'Times New Roman', serif;
+  --font-classic: 'Cormorant Garamond', 'Hiragino Mincho ProN', 'Yu Mincho', 'Noto Serif JP', 'Times New Roman', serif;
+  --glass: blur(18px) saturate(1.25);
+  --r-card: 14px;
+  --r-ctl: 9px;
+  --r-chip: 6px;
+  --r-pop: 14px;
+
+  --status-bar: var(--v-bg);
+  --bg: var(--v-bg);
+  --surface: var(--v-card);
+  --surface-2: var(--v-panel);
+  --border: var(--v-line);
+  --text: var(--v-ink);
+  --text-2: var(--v-mute);
+  --accent: var(--v-acc);
+  --accent-contrast: var(--v-acc-ink);
+  --accent-soft: var(--v-acc-soft);
+  --star: var(--v-acc);
+  --danger: var(--v-acc);
+  --warn: var(--v-acc-text);
+  --shadow: 0 14px 40px var(--g-drop), 0 2px 6px var(--g-line);
+  --radius: var(--r-card);
+  --radius-sm: var(--r-ctl);
+  --font: 'Helvetica Neue', Arial, 'Hiragino Sans', 'Hiragino Kaku Gothic ProN', Meiryo, sans-serif;
+  --font-serif: var(--font-classic);
+}
+
+/* The page: its colour with a soft mist of the palette behind the glass (the picture, if you
+   chose one in Settings → Background, takes its place). */
+:root[data-skin='arcadia'] body {
+  background: transparent;
+  color: var(--v-ink);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+
+:root[data-skin='arcadia'] {
+  background: var(--v-bg);
+}
+
+:root[data-skin='arcadia']:not([data-bg]) body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -2;
+  pointer-events: none;
+  background:
+    radial-gradient(60vw 55vh at 10% 6%, var(--v-glow-1), transparent 70%),
+    radial-gradient(55vw 50vh at 92% 28%, var(--v-glow-2), transparent 70%),
+    radial-gradient(75vw 60vh at 45% 105%, var(--v-glow-3), transparent 72%);
+}
+
+/* Glass: what the cards and bars are made of. */
+:root[data-skin='arcadia'] :is(.card, .stat, .bcard, .board .lh, .blocks > section > h2) {
+  background: var(--g-face);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  border: 1px solid var(--g-edge);
+  border-radius: var(--r-card);
+  box-shadow:
+    inset 0 1px 0 var(--g-hi),
+    0 1px 2px var(--g-line),
+    0 10px 30px var(--g-drop);
+}
+
+/* ---------- type ---------- */
+
+:root[data-skin='arcadia'] .view-title {
+  font-family: var(--v-title-font, var(--font-classic));
+  font-style: var(--v-title-style, normal);
+  font-size: var(--v-title-size, 44px);
+  font-weight: 500;
+  letter-spacing: var(--v-title-track, 0.005em);
+  line-height: 1.1;
+  color: var(--v-ink);
+}
+
+:root[data-skin='arcadia'][data-palette='dusk'] {
+  --v-title-style: italic;
+}
+
+:root[data-skin='arcadia'] h1:not(.view-title),
+:root[data-skin='arcadia'] h2 {
+  font-family: var(--font-classic);
+  font-weight: 600;
+  color: var(--v-ink);
+}
+
+:root[data-skin='arcadia'] h1:not(.view-title) {
+  font-size: 34px;
+  line-height: 1.15;
+}
+
+:root[data-skin='arcadia'] h2 {
+  font-size: 22px;
+}
+
+:root[data-skin='arcadia'] h3 {
+  font-size: 15px;
+}
+
+:root[data-skin='arcadia'] :focus-visible {
+  outline: 2px solid var(--v-acc);
+  outline-offset: 3px;
+}
+
+/* ---------- controls: hairlines, a little rounding, carved capitals ---------- */
+
+:root[data-skin='arcadia'] .btn {
+  min-height: 40px;
+  padding: 0 16px;
+  border: 1px solid var(--v-edge);
+  border-radius: var(--r-ctl);
+  background: var(--g-face);
+  color: var(--v-ink);
+  font-family: var(--font-carved);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+}
+
+:root[data-skin='arcadia'] .btn:hover {
+  background: var(--g-strong);
+  border-color: var(--v-acc);
+}
+
+:root[data-skin='arcadia'] .btn.primary {
+  background: var(--v-acc);
+  border-color: var(--v-acc);
+  color: var(--v-acc-ink);
+  box-shadow: 0 6px 18px var(--g-drop);
+}
+
+:root[data-skin='arcadia'] .btn.primary:hover {
+  filter: none;
+  background: var(--v-acc-deep);
+}
+
+:root[data-skin='arcadia'] .btn.ghost {
+  background: transparent;
+  border-color: transparent;
+  box-shadow: none;
+}
+
+:root[data-skin='arcadia'] .btn.ghost:hover {
+  background: var(--g-face);
+}
+
+:root[data-skin='arcadia'] .btn.small {
+  min-height: 34px;
+  padding: 0 12px;
+  font-size: 11px;
+}
+
+:root[data-skin='arcadia'] .btn.icon {
+  width: 40px;
+  padding: 0;
+}
+
+:root[data-skin='arcadia'] .btn.icon.small {
+  width: 34px;
+}
+
+:root[data-skin='arcadia'] :is(.btn.danger, .btn.danger-text) {
+  color: var(--v-acc-text);
+}
+
+:root[data-skin='arcadia'] input:not([type='checkbox'], [type='radio'], [type='range'], [type='color']),
+:root[data-skin='arcadia'] select,
+:root[data-skin='arcadia'] textarea {
+  min-height: 42px;
+  border: 1px solid var(--v-edge);
+  border-radius: var(--r-ctl);
+  background: var(--g-strong);
+  color: var(--v-ink);
+  font-size: 16px;
+}
+
+:root[data-skin='arcadia'] input:focus,
+:root[data-skin='arcadia'] select:focus,
+:root[data-skin='arcadia'] textarea:focus {
+  outline: 2px solid var(--v-acc);
+  outline-offset: 2px;
+}
+
+:root[data-skin='arcadia'] :is(input[type='checkbox'], input[type='radio'], input[type='range']) {
+  accent-color: var(--v-acc);
+}
+
+:root[data-skin='arcadia'] .field > span:first-child,
+:root[data-skin='arcadia'] .label {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .chip {
+  border-radius: var(--r-chip);
+  background: var(--v-chip);
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .chip.accent {
+  background: var(--v-acc-soft);
+  color: var(--v-acc-text);
+}
+
+:root[data-skin='arcadia'] .progress .track {
+  height: 3px;
+  border-radius: 2px;
+  background: var(--v-line);
+}
+
+:root[data-skin='arcadia'] .progress .bar {
+  border-radius: 2px;
+  background: var(--v-acc);
+}
+
+:root[data-skin='arcadia'] .meter :is(.track, .fill) {
+  border-radius: 3px;
+}
+
+:root[data-skin='arcadia'] .cover {
+  border-radius: 4px;
+  box-shadow: 0 0 0 1px var(--g-line), 0 4px 12px var(--g-drop);
+}
+
+/* Floating surfaces: frosted, rounder, with the one soft shadow. */
+:root[data-skin='arcadia'] dialog {
+  background: var(--v-bg);
+}
+
+@media (min-width: 640px) {
+  :root[data-skin='arcadia'] dialog {
+    border-radius: 18px;
+    box-shadow: var(--shadow);
+  }
+}
+
+:root[data-skin='arcadia'] dialog h2 {
+  font-size: 24px;
+}
+
+:root[data-skin='arcadia'] .menu {
+  border: 1px solid var(--g-edge);
+  border-radius: var(--r-pop);
+  background: var(--g-strong);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+  box-shadow: var(--shadow);
+}
+
+:root[data-skin='arcadia'] .toast {
+  border-radius: 12px;
+  background: var(--v-toast);
+  color: var(--v-toast-ink);
+  font-size: 14px;
+}
+
+/* Small text right on the background picture gets a soft halo of the page's own colour, and the
+   board's own lines take the full ink so they read over the brightest mist. */
+:root[data-skin='arcadia'][data-bg] :is(.board .hint, .board .tlabel, .board .ls, .muted) {
+  text-shadow:
+    0 0 14px var(--v-bg),
+    0 0 6px var(--v-bg),
+    0 0 2px var(--v-bg);
+}
+
+:root[data-skin='arcadia'][data-bg] :is(.board .hint, .board .tlabel, .board .ls) {
+  color: var(--v-ink);
+}
+
+/* ---------- the bar ---------- */
+
+:root[data-skin='arcadia'] .sigil {
+  display: block;
+  flex: none;
+  fill: none;
+  stroke: var(--v-sigil);
+  stroke-width: 1.2;
+}
+
+/* Phones: a glass bar on top (name, search, sync, settings); the tabs stay at the bottom. */
+@media (max-width: 899.98px) {
+  :root[data-skin='arcadia'] main {
+    padding-top: var(--sat);
+  }
+
+  :root[data-skin='arcadia'] .topbar {
+    gap: 0.15rem;
+    min-height: 56px;
+    margin: 0 -1rem 1rem;
+    padding: 0 0.6rem 0 1rem;
+    background: var(--g-strong);
+    -webkit-backdrop-filter: var(--glass);
+    backdrop-filter: var(--glass);
+    border-bottom: 3px double var(--v-rule);
+  }
+
+  :root[data-skin='arcadia'] .top-brand {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+    color: var(--v-ink);
+    font-family: var(--font-carved);
+    font-size: 15px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+    line-height: 1;
+    text-decoration: none;
+    text-transform: uppercase;
+    white-space: nowrap;
+  }
+
+  :root[data-skin='arcadia'] .topbar .search {
+    margin-right: 0;
+  }
+
+  :root[data-skin='arcadia'] :is(.topbar .gear, .topbar .sync) {
+    color: var(--v-mute);
+  }
+
+  :root[data-skin='arcadia'] .topbar .gear.active {
+    color: var(--v-acc-text);
+  }
+
+  :root[data-skin='arcadia'] .topbar .sync .text {
+    display: none;
+  }
+
+  :root[data-skin='arcadia'] .tabs {
+    background: var(--g-strong);
+    -webkit-backdrop-filter: var(--glass);
+    backdrop-filter: var(--glass);
+    border-top: 3px double var(--v-rule);
+  }
+
+  :root[data-skin='arcadia'] .tabs a {
+    border-top: 1px solid transparent;
+    color: var(--v-mute);
+    font-family: var(--font-carved);
+    font-size: 10px;
+    font-weight: 500;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+
+  :root[data-skin='arcadia'] .tabs a.active {
+    border-top-color: var(--v-acc);
+    color: var(--v-ink);
+  }
+}
+
+/* Wide screens: the sidebar becomes a glass bar across the top. */
+@media (min-width: 900px) {
+  :root[data-skin='arcadia'] .shell {
+    display: block;
+  }
+
+  :root[data-skin='arcadia'] .side {
+    position: sticky;
+    top: 0;
+    z-index: 25;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0 22px;
+    height: auto;
+    min-height: 66px;
+    padding: var(--sat) max(2vw, 14px) 0;
+    background: var(--g-strong);
+    -webkit-backdrop-filter: var(--glass);
+    backdrop-filter: var(--glass);
+    color: var(--v-ink);
+    border-right: 0;
+    border-bottom: 3px double var(--v-rule);
+  }
+
+  :root[data-skin='arcadia'] .side a {
+    height: 66px;
+    padding: 0;
+    gap: 6px;
+    border-radius: 0;
+    border-bottom: 1px solid transparent;
+    background: none;
+    color: var(--v-mute);
+    font-family: var(--font-carved);
+    font-size: 12.5px;
+    font-weight: 500;
+    letter-spacing: 0.16em;
+    text-transform: uppercase;
+  }
+
+  :root[data-skin='arcadia'] .side a:hover {
+    background: none;
+    color: var(--v-ink);
+  }
+
+  :root[data-skin='arcadia'] .side a.active {
+    background: none;
+    color: var(--v-ink);
+    border-bottom-color: var(--v-acc);
+  }
+
+  /* Tabs are words; search and settings are icons at the end. */
+  :root[data-skin='arcadia'] .side a:not(.brand) svg {
+    display: none;
+  }
+
+  :root[data-skin='arcadia'] .side a:is([data-nav='search'], [data-nav='settings']) {
+    order: 3;
+    width: 40px;
+    justify-content: center;
+  }
+
+  :root[data-skin='arcadia'] .side a:is([data-nav='search'], [data-nav='settings']) svg {
+    display: block;
+  }
+
+  :root[data-skin='arcadia'] .side a:is([data-nav='search'], [data-nav='settings']) .lbl {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+
+  :root[data-skin='arcadia'] .side .brand {
+    gap: 12px;
+    margin: 0 6px 0 0;
+    border-bottom: 0;
+    color: var(--v-ink);
+    font-family: var(--font-carved);
+    font-size: 17px;
+    font-weight: 500;
+    letter-spacing: 0.22em;
+  }
+
+  :root[data-skin='arcadia'] .side .brand .brand-mark {
+    display: none;
+  }
+
+  :root[data-skin='arcadia'] .side-sync {
+    order: 2;
+    margin: 0 0 0 auto;
+  }
+
+  :root[data-skin='arcadia'] :is(.side-sync, .side-sync .sync) {
+    color: var(--v-mute);
+  }
+
+  :root[data-skin='arcadia'] main {
+    padding: 24px max(2vw, 14px) 48px;
+  }
+
+  :root[data-skin='arcadia'] main:not(.wide) {
+    max-width: 1120px;
+  }
+}
+
+/* ---------- the board ---------- */
+
+:root[data-skin='arcadia'] .board .tlabel {
+  font-family: var(--font-carved);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .board .lanes {
+  gap: 18px;
+}
+
+:root[data-skin='arcadia'] .board .lane {
+  gap: 12px;
+}
+
+/* Column heads: a fine stitched frame of glass, the name in carved capitals, the count a ring. */
+:root[data-skin='arcadia'] .board .lh {
+  gap: 10px;
+  padding: 9px 14px;
+  border: 3px double var(--v-rule);
+  border-radius: 12px;
+  background: var(--g-strong);
+}
+
+:root[data-skin='arcadia'] .board .lh h2 {
+  font-family: var(--v-col-font, var(--font-carved));
+  font-size: var(--v-col-size, 15px);
+  font-weight: var(--v-col-weight, 500);
+  letter-spacing: var(--v-col-track, 0.16em);
+  line-height: 1.2;
+  text-transform: var(--v-col-case, uppercase);
+  color: var(--v-ink);
+}
+
+:root[data-skin='arcadia'] .board .jp {
+  display: inline;
+  font-family: var(--font-classic);
+  font-size: 14px;
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .board .count {
+  width: 26px;
+  min-width: 26px;
+  height: 26px;
+  padding: 0;
+  border: 1px solid var(--v-rule);
+  border-radius: 50%;
+  background: transparent;
+  color: var(--v-ink);
+  font-family: var(--font-classic);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+/* The column being read: tinted glass. */
+:root[data-skin='arcadia'] .board .lane-reading .lh {
+  background: var(--g-reading);
+  border-color: var(--v-acc-line);
+}
+
+:root[data-skin='arcadia'] .board .lane-reading :is(.lh h2, .jp, .count) {
+  color: var(--v-acc-text);
+}
+
+:root[data-skin='arcadia'] .board .lane-reading .count {
+  border-color: var(--v-acc-line);
+}
+
+:root[data-skin='arcadia'] .board .ls {
+  font-size: 12.5px;
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .board .empty {
+  padding: 14px 10px;
+  border: 1px dashed var(--v-edge);
+  border-radius: 12px;
+  background: var(--g-done);
+  color: var(--v-mute);
+  font-family: var(--font-classic);
+  font-size: 16px;
+  font-style: italic;
+}
+
+:root[data-skin='arcadia'] .board .lane.over {
+  outline: 2px dashed var(--v-acc);
+  border-radius: var(--r-card);
+}
+
+:root[data-skin='arcadia'] .board .foot {
+  font-family: var(--font-carved);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--v-acc-text);
+}
+
+/* Cards: glass, the book's title in the serif. */
+:root[data-skin='arcadia'] .bcard:hover {
+  border-color: var(--v-acc-line);
+}
+
+:root[data-skin='arcadia'] .bcard .body {
+  padding: 13px 44px 15px 14px;
+}
+
+:root[data-skin='arcadia'] .bcard .src {
+  font-family: var(--font-carved);
+  font-size: 10px;
+  font-weight: 500;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .bcard .t {
+  font-family: var(--font-classic);
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 1.2;
+  color: var(--v-ink);
+}
+
+:root[data-skin='arcadia'] .bcard .by {
+  font-size: 13px;
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .bcard .chips {
+  gap: 6px;
+}
+
+:root[data-skin='arcadia'] .bcard .chip {
+  border-radius: var(--r-chip);
+  background: var(--v-chip);
+  color: var(--v-mute);
+  font-size: 12px;
+}
+
+:root[data-skin='arcadia'] .bcard .chip.plan.today {
+  background: var(--v-today-bg);
+  color: var(--v-today);
+  font-weight: 650;
+}
+
+:root[data-skin='arcadia'] .bcard .bar {
+  height: 2px;
+  border-radius: 1px;
+  background: var(--v-line);
+}
+
+:root[data-skin='arcadia'] .bcard .bar i {
+  background: var(--v-acc);
+}
+
+:root[data-skin='arcadia'] .bcard .move {
+  border-radius: var(--r-ctl);
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .bcard .move:is(:hover, [aria-expanded='true']) {
+  background: var(--g-strong);
+  color: var(--v-ink);
+}
+
+:root[data-skin='arcadia'] .bcard .menu .mhead {
+  font-family: var(--font-carved);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--v-mute);
+}
+
+:root[data-skin='arcadia'] .bcard .menu button {
+  border-radius: var(--r-ctl);
+}
+
+:root[data-skin='arcadia'] .bcard .menu button:is(:hover, :focus-visible) {
+  background: var(--g-face);
+}
+
+:root[data-skin='arcadia'] .bcard .menu .mt {
+  font-family: var(--font-classic);
+  font-size: 18px;
+  font-weight: 600;
+}
+
+/* Being read: tinted glass with a rose (or moss) edge. */
+:root[data-skin='arcadia'] .bcard.col-reading {
+  background: var(--g-reading);
+  border-color: var(--v-acc-line);
+}
+
+/* Read: quieter glass, the title in italics. */
+:root[data-skin='arcadia'] .bcard.col-read {
+  background: var(--g-done);
+}
+
+:root[data-skin='arcadia'] .bcard.col-read .t {
+  font-size: 19px;
+  font-style: italic;
+  font-weight: 500;
+  color: var(--v-mute);
+}
+
+/* Phone tabs for the columns. */
+:root[data-skin='arcadia'] .board .switch {
+  background: var(--g-strong);
+}
+
+:root[data-skin='arcadia'] .board .switch button {
+  border: 1px solid var(--v-edge);
+  border-radius: var(--r-ctl);
+  background: var(--g-face);
+  color: var(--v-mute);
+  font-family: var(--font-carved);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+}
+
+:root[data-skin='arcadia'] .board .switch button.on {
+  background: var(--g-reading);
+  border-color: var(--v-acc-line);
+  color: var(--v-acc-text);
+}
+
+/* The columns menu: a small stitched glass panel. */
+:root[data-skin='arcadia'] .cols .panel {
+  border: 3px double var(--v-rule);
+  border-radius: var(--r-pop);
+  background: var(--g-strong);
+  -webkit-backdrop-filter: var(--glass);
+  backdrop-filter: var(--glass);
+}
+
+:root[data-skin='arcadia'] .cols .ptitle {
+  font-family: var(--font-classic);
+  font-size: 24px;
+  font-weight: 600;
+}
+
+/* ---------- Home ---------- */
+
+/* Group headings: the same stitched glass frame. */
+:root[data-skin='arcadia'] .blocks > section > h2 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: 3px double var(--v-rule);
+  border-radius: 12px;
+  background: var(--g-strong);
+  font-family: var(--font-carved);
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: 0.16em;
+  line-height: 1.3;
+  text-transform: uppercase;
+}
+
+:root[data-skin='arcadia'] .blocks > section > h2 :is(.small, .muted) {
+  margin-left: auto;
+  font-family: var(--font);
+  letter-spacing: 0;
+}
+
+:root[data-skin='arcadia'] .card.now .title {
+  font-family: var(--font-classic);
+  font-size: 21px;
+  font-weight: 600;
+}
+
+:root[data-skin='arcadia'] .stat strong {
+  font-family: var(--font-classic);
+  font-size: 34px;
+  font-weight: 500;
+}
+
+/* ---------- Library and the rest ---------- */
+
+:root[data-skin='arcadia'] :is(.shelves button, .browse-nav a) {
+  font-family: var(--font-carved);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+}
+
+:root[data-skin='arcadia'] .view .btn.on {
+  background: var(--v-acc-soft);
+  border-color: var(--v-acc-line);
+  color: var(--v-acc-text);
+}
+
+/* A book page keeps the look's own colours: no wash of the cover's colour. */
+:root[data-skin='arcadia'] .item-page .wash {
+  display: none;
+}
+
+:root[data-skin='arcadia'] .item-page.tinted {
+  --accent: var(--v-acc);
+  --accent-soft: var(--v-acc-soft);
+}
+
+/* A field that holds several picks: the box is the control; its input inside has no border. */
+:root[data-skin='arcadia'] .combo.multiple .control {
+  border: 1px solid var(--v-edge);
+  border-radius: var(--r-ctl);
+  background: var(--g-strong);
+}
+
+:root[data-skin='arcadia'] .combo.multiple input {
+  min-height: 40px;
+  border: 0;
+  background: transparent;
+}
+
+:root[data-skin='arcadia'] .combo.multiple input:focus {
+  outline: none;
+}
+
+:root[data-skin='arcadia'] .combo.multiple .control:focus-within {
+  outline: 2px solid var(--v-acc);
+  outline-offset: 2px;
+}

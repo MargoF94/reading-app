@@ -56,7 +56,7 @@
     timeline: 'M6 3v18M4 7a2 2 0 1 0 4 0 2 2 0 1 0-4 0M4 17a2 2 0 1 0 4 0 2 2 0 1 0-4 0M11 7h9M11 12h6M11 17h9',
   };
 
-  // The Task Hub look's own line icons, where it has one (its rects and circles drawn as paths).
+  // The Arcadia looks' own line icons, where they have one (rects and circles drawn as paths).
   const TASKHUB: Record<string, string> = {
     plus: 'M12 5v14M5 12h14',
     calendar: 'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2zM3 10h18M8 3v4M16 3v4',
@@ -81,8 +81,8 @@
 
   // `filled`: solid rather than outlined (e.g. a pin that is on).
   let { name, size = 20, label, filled = false }: { name: string; size?: number; label?: string; filled?: boolean } = $props();
-  const taskHub = $derived(skin.current === 'taskhub');
-  const d = $derived((taskHub && TASKHUB[name]) || PATHS[name]);
+  const arcadia = $derived(skin.current !== 'classic');
+  const d = $derived((arcadia && TASKHUB[name]) || PATHS[name]);
 </script>
 
 <svg
@@ -91,7 +91,7 @@
   viewBox="0 0 24 24"
   fill={filled ? 'currentColor' : 'none'}
   stroke="currentColor"
-  stroke-width={taskHub ? (size <= 12 ? 2.5 : 2) : 1.9}
+  stroke-width={arcadia ? (size <= 12 ? 2.2 : 1.7) : 1.9}
   stroke-linecap="round"
   stroke-linejoin="round"
   aria-hidden={label ? undefined : 'true'}

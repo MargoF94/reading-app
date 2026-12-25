@@ -31,7 +31,7 @@
   import { kindInfo, type BrowseKind } from './lib/browse';
   import { backgroundLook, cleanBackground } from './lib/background';
   import { coverSrc } from './lib/covers';
-  import { lightOnly, skin } from './lib/skin.svelte';
+  import { lookOf, lookTheme, skin } from './lib/skin.svelte';
   import GoodreadsUpdate from './pages/GoodreadsUpdate.svelte';
   import Import from './pages/Import.svelte';
   import ItemForm from './pages/ItemForm.svelte';
@@ -61,17 +61,24 @@
     return () => document.removeEventListener('visibilitychange', check);
   });
 
-  // The look (Settings → Look): classic, or Task Hub (src/skins/taskhub.css).
-  const look_ = $derived(library.settings.skin ?? 'classic');
+  // The look (Settings → Look): classic, or an Arcadia look (src/skins/arcadia.css) in its colours.
+  const look_ = $derived(lookOf(library.settings));
   $effect(() => {
     skin.current = look_;
-    if (look_ === 'classic') delete document.documentElement.dataset.skin;
-    else document.documentElement.dataset.skin = look_;
+    const root = document.documentElement;
+    if (look_ === 'classic') {
+      delete root.dataset.skin;
+      delete root.dataset.palette;
+    } else {
+      root.dataset.skin = 'arcadia';
+      root.dataset.palette = look_;
+    }
   });
 
-  // Theme: "system" follows the device; otherwise force light/dark. Light-only looks stay light.
+  // Theme: "system" follows the device; otherwise force light/dark. A look that's light or dark
+  // of its own decides instead.
   $effect(() => {
-    const theme = lightOnly(look_) ? 'light' : library.settings.theme;
+    const theme = lookTheme(look_) ?? library.settings.theme;
     if (theme === 'system') delete document.documentElement.dataset.theme;
     else document.documentElement.dataset.theme = theme;
   });
@@ -84,9 +91,11 @@
     darkQuery.addEventListener('change', changed);
     return () => darkQuery.removeEventListener('change', changed);
   });
-  const dark = $derived(
-    !lightOnly(look_) && (library.settings.theme === 'dark' || (library.settings.theme !== 'light' && deviceDark)),
-  );
+  const dark = $derived.by(() => {
+    const own = lookTheme(look_);
+    if (own) return own === 'dark';
+    return library.settings.theme === 'dark' || (library.settings.theme !== 'light' && deviceDark);
+  });
 
   // A picture behind the pages (Settings → Background), shown once it's loaded.
   const background = $derived(cleanBackground(library.settings.background));
@@ -151,7 +160,7 @@
 
 <svelte:document onclick={revealSpoiler} onkeydown={revealSpoiler} />
 
-<!-- The Task Hub sigil: shown beside the name in that look only. -->
+<!-- The sigil: shown beside the name in the Arcadia looks only. -->
 {#snippet sigil()}
   <svg class="sigil" viewBox="0 0 32 32" width="30" height="30" aria-hidden="true">
     <circle cx="16" cy="16" r="13"></circle>
