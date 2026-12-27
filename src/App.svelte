@@ -318,8 +318,11 @@
 </div>
 
 <style>
+  /* Nothing on a page can make it wider than the screen (overflow-x: clip, unlike hidden, keeps
+     sticky headers working). An iPhone zooms a wider page out to fit, leaving a strip down the side. */
   .shell {
     min-height: 100dvh;
+    overflow-x: clip;
   }
 
   main {

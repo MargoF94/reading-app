@@ -630,16 +630,17 @@
     }
   }
 
+  /* minmax(0, …): something wide inside can't make the column (and the page) wider than the screen. */
   .columns {
     display: grid;
     gap: 1.5rem;
     margin-top: 2rem;
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
   }
 
   @media (min-width: 900px) {
     .columns {
-      grid-template-columns: 1fr 320px;
+      grid-template-columns: minmax(0, 1fr) 320px;
       align-items: start;
     }
   }

@@ -357,10 +357,12 @@
     margin: 0;
   }
 
+  /* The file's details, and its buttons beside them, or under them when there isn't room. */
   .files li {
     display: flex;
+    flex-wrap: wrap;
     align-items: flex-start;
-    gap: 0.7rem;
+    gap: 0.5rem 0.7rem;
     padding: 0.55rem 0;
     border-bottom: 1px solid var(--border);
     color: var(--text-2);
@@ -371,7 +373,7 @@
   }
 
   .info {
-    flex: 1;
+    flex: 1 1 13rem;
     min-width: 0;
     display: flex;
     flex-direction: column;
@@ -395,6 +397,7 @@
     align-items: center;
     gap: 0.2rem;
     flex-shrink: 0;
+    margin-left: auto;
   }
 
   .here {
