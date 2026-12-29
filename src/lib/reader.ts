@@ -1,7 +1,7 @@
 // The in-app EPUB reader: display settings, the styles they put into the book,
 // the messages exchanged with the reader frame, and how reading updates progress.
 import { activeReading, entryLabel, entryPercent, latestEntry, unitTotal } from './reading';
-import type { InkStroke, Item, ProgressEntry, Reading, ReaderPosition, StoredFile } from './types';
+import type { HighlightColor, InkStroke, Item, ProgressEntry, Reading, ReaderPosition, StoredFile } from './types';
 import { newId, toDateString } from './util';
 import { isPdf } from './pdf';
 
@@ -112,9 +112,24 @@ export interface MarkStyle {
   blend: string;
 }
 
-/** Highlights on the page: saved quotes light grey, saved words mint green (lighter on a dark page). */
-export function markStyle(kind: 'quote' | 'word', theme: ReaderTheme): MarkStyle {
+/** Highlight colours: the dot in menus and lists, and the mark on light and on dark pages. */
+export const HIGHLIGHTS: { id: HighlightColor; name: string; swatch: string; light: string; dark: string }[] = [
+  { id: 'yellow', name: 'Yellow', swatch: '#f0c93a', light: '#ffe066', dark: '#e9c46a' },
+  { id: 'orange', name: 'Orange', swatch: '#ef9445', light: '#ffc086', dark: '#f0a463' },
+  { id: 'pink', name: 'Pink', swatch: '#ec7aa5', light: '#ffb0cb', dark: '#f08cb1' },
+  { id: 'purple', name: 'Purple', swatch: '#a487e8', light: '#d8c4ff', dark: '#b39af0' },
+  { id: 'blue', name: 'Blue', swatch: '#5aa5e6', light: '#a9d5ff', dark: '#6fb2ef' },
+];
+
+/** The dot colour for a highlight colour (none for a quote without one). */
+export const highlightSwatch = (color: HighlightColor | undefined): string | undefined =>
+  HIGHLIGHTS.find((h) => h.id === color)?.swatch;
+
+/** Highlights on the page: quotes in their colour (light grey without one), saved words mint green (all lighter on a dark page). */
+export function markStyle(kind: 'quote' | 'word', theme: ReaderTheme, color?: HighlightColor): MarkStyle {
   const dark = THEME_COLORS[theme].dark;
+  const h = kind === 'quote' && color ? HIGHLIGHTS.find((x) => x.id === color) : undefined;
+  if (h) return dark ? { fill: h.dark, opacity: 0.38, blend: 'normal' } : { fill: h.light, opacity: 0.85, blend: 'multiply' };
   if (kind === 'quote') return dark ? { fill: '#ffffff', opacity: 0.17, blend: 'normal' } : { fill: '#80858b', opacity: 0.32, blend: 'multiply' };
   return dark ? { fill: '#5fd3a4', opacity: 0.3, blend: 'normal' } : { fill: '#9fe2bf', opacity: 0.75, blend: 'multiply' };
 }
@@ -195,6 +210,12 @@ export interface StartPlace {
   chapters?: number;
 }
 
+/** A saved quote's place in the book and its highlight colour. */
+export interface QuoteMark {
+  cfi: string;
+  color?: HighlightColor;
+}
+
 /** The pen, marker or eraser in use while writing on a PDF's pages. */
 export interface InkTool {
   tool: 'pen' | 'marker' | 'eraser';
@@ -220,8 +241,8 @@ export type ToFrame =
   | { type: 'deselect' }
   /** A font file loaded on this device (null = none). */
   | { type: 'font'; file: Blob | null }
-  /** Saved quotes in this book, highlighted light grey on the page. */
-  | { type: 'annotations'; cfis: string[] }
+  /** Saved quotes in this book, highlighted on the page in their colour (light grey without one). */
+  | { type: 'annotations'; marks: QuoteMark[] }
   /** Saved words from this book, highlighted mint green wherever they appear. */
   | { type: 'words'; words: string[] }
   | { type: 'bookmarks'; cfis: string[] }

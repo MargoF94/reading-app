@@ -1,5 +1,6 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
+  import { highlightSwatch } from '../../lib/reader';
   import { library } from '../../lib/store.svelte';
   import type { Quote } from '../../lib/types';
 
@@ -14,7 +15,7 @@
   });
 </script>
 
-<article class="entry">
+<article class="entry" style:--qc={highlightSwatch(quote.color)}>
   <div class="top">
     <blockquote {lang}>{quote.text}</blockquote>
     {#if actions}<div class="actions">{@render actions()}</div>{/if}
@@ -48,7 +49,8 @@
     min-width: 0;
     margin: 0;
     padding-left: 0.8rem;
-    border-left: 3px solid var(--accent);
+    /* In its highlight colour, if it has one. */
+    border-left: 3px solid var(--qc, var(--accent));
     font-family: var(--font-serif);
     font-size: 1.05rem;
     line-height: 1.5;

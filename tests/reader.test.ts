@@ -9,6 +9,9 @@ import {
   readableFile,
   readerCss,
   readerProgress,
+  highlightSwatch,
+  HIGHLIGHTS,
+  markStyle,
 } from '../src/lib/reader';
 import type { Item, ProgressEntry, ProgressUnit, Reading, StoredFile } from '../src/lib/types';
 
@@ -217,5 +220,26 @@ describe('selected text', async () => {
   it('describes where a quote is', () => {
     expect(quoteLocation('Chapter 4', 0.531)).toBe('Chapter 4 · 53%');
     expect(quoteLocation(undefined, 0.2)).toBe('20%');
+  });
+});
+
+describe('highlight colours', () => {
+  it('draws a quote in its colour, see-through on light pages and lighter on dark ones', () => {
+    const pink = HIGHLIGHTS.find((h) => h.id === 'pink')!;
+    expect(markStyle('quote', 'white', 'pink')).toEqual({ fill: pink.light, opacity: 0.85, blend: 'multiply' });
+    expect(markStyle('quote', 'dark', 'pink')).toEqual({ fill: pink.dark, opacity: 0.38, blend: 'normal' });
+  });
+
+  it('keeps quotes without a colour light grey, and words mint green', () => {
+    expect(markStyle('quote', 'white').fill).toBe('#80858b');
+    expect(markStyle('quote', 'sepia', undefined).fill).toBe('#80858b');
+    expect(markStyle('word', 'white', 'blue').fill).toBe('#9fe2bf');
+  });
+
+  it('has five distinct colours, none of them the words’ green', () => {
+    expect(HIGHLIGHTS.map((h) => h.id)).toEqual(['yellow', 'orange', 'pink', 'purple', 'blue']);
+    expect(new Set(HIGHLIGHTS.map((h) => h.swatch)).size).toBe(5);
+    expect(highlightSwatch('blue')).toBe(HIGHLIGHTS[4].swatch);
+    expect(highlightSwatch(undefined)).toBeUndefined();
   });
 });

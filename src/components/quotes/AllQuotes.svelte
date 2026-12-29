@@ -1,5 +1,7 @@
 <script lang="ts">
   import { filterQuotes, QUOTE_SORTS, quoteText, type QuoteSort, type QuoteSource } from '../../lib/quotes';
+  import { HIGHLIGHTS } from '../../lib/reader';
+  import type { HighlightColor } from '../../lib/types';
   import { router } from '../../lib/router.svelte';
   import { library } from '../../lib/store.svelte';
   import Cover from '../Cover.svelte';
@@ -21,7 +23,11 @@
     return map;
   });
 
-  const quotes = $derived(filterQuotes(library.quotes, (id) => sources.get(id), search, sort));
+  // Only the quotes highlighted in one colour, on request (the colours in use are offered).
+  let colour = $state<HighlightColor | null>(null);
+  const colours = $derived(HIGHLIGHTS.filter((h) => library.quotes.some((q) => q.color === h.id)));
+  const shown = $derived(colour ? library.quotes.filter((q) => q.color === colour) : library.quotes);
+  const quotes = $derived(filterQuotes(shown, (id) => sources.get(id), search, sort));
 
   const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
 </script>
@@ -29,7 +35,7 @@
 {#if library.quotes.length === 0}
   <div class="empty">
     <p>No quotes yet.</p>
-    <p class="small">Open a book, manga or fic and use <strong>Add a quote</strong> in its Quotes section.</p>
+    <p class="small">Highlight text in the reader, or open a book, manga or fic and use <strong>Add a quote</strong> in its Quotes section.</p>
   </div>
 {:else}
   <div class="filters">
@@ -45,10 +51,26 @@
         <option value="item">By book or fic</option>
       </select>
     </label>
+    {#if colours.length}
+      <div class="colours" role="group" aria-label="Highlight colour">
+        {#each colours as h (h.id)}
+          <button
+            type="button"
+            class="dot"
+            class:on={colour === h.id}
+            aria-pressed={colour === h.id}
+            aria-label="Only {h.name.toLowerCase()} highlights"
+            title="Only {h.name.toLowerCase()}"
+            style:--c={h.swatch}
+            onclick={() => (colour = colour === h.id ? null : h.id)}
+          ></button>
+        {/each}
+      </div>
+    {/if}
   </div>
 
   {#if quotes.length === 0}
-    <p class="empty">No quotes match.</p>
+    <p class="empty">{colour ? `No ${colour} highlights match.` : 'No quotes match.'}</p>
   {:else}
     <ol class="quotes">
       {#each quotes as q, i (q.id)}
@@ -110,6 +132,27 @@
 
   .filters select {
     width: auto;
+  }
+
+  .colours {
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+  }
+
+  .dot {
+    width: 26px;
+    height: 26px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid var(--bg);
+    background: var(--c);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+    cursor: pointer;
+  }
+
+  .dot.on {
+    box-shadow: 0 0 0 2px var(--accent);
   }
 
   .quotes {

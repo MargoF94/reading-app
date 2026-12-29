@@ -20,6 +20,7 @@
     quickPrefs,
     entryPlace,
     FOOTER_ORDER,
+    HIGHLIGHTS,
     loggedPlace,
     percentOf,
     quoteLocation,
@@ -43,7 +44,7 @@
   import { quoteText } from '../lib/quotes';
   import { INK_COLOR_NAMES, inkId, inkKey, MARKER_COLORS, MARKER_SIZE, PEN_COLORS, PEN_SIZES, withStrokes } from '../lib/ink';
   import { isPdf } from '../lib/pdf';
-  import type { InkStroke, Quote, ReaderBookmark, VocabWord } from '../lib/types';
+  import type { HighlightColor, InkStroke, Quote, ReaderBookmark, VocabWord } from '../lib/types';
   import { debounce, newId, nowIso, today } from '../lib/util';
   import { formatDuration, timeLeft } from '../lib/readingTime';
   import type { ReadingTime } from '../lib/types';
@@ -137,7 +138,7 @@
   });
   $effect(() => {
     if (phase !== 'reading') return;
-    post({ type: 'annotations', cfis: bookQuotes.map((q) => q.cfi!) });
+    post({ type: 'annotations', marks: bookQuotes.map((q) => ({ cfi: q.cfi!, color: q.color })) });
   });
   $effect(() => {
     if (phase !== 'reading') return;
@@ -178,9 +179,52 @@
   }
 
   async function removeQuote(q: Quote) {
-    if (!confirm('Remove this quote?')) return;
-    await library.deleteQuote(q);
+    const kept = $state.snapshot(q) as Quote;
+    await library.deleteQuote(kept);
     shownQuote = null;
+    toasts.show(kept.color ? 'Highlight removed.' : 'Quote removed.', 'info', 6000, {
+      label: 'Undo',
+      run: () => void library.saveQuote({ ...kept, deleted: undefined }),
+    });
+  }
+
+  /**
+   * Highlights the selected text in a colour: saved as a quote with that colour (selecting a
+   * highlight again just changes its colour).
+   */
+  async function highlight(color: HighlightColor) {
+    const sel = selection;
+    if (!sel?.cfi || !item) return;
+    const same = bookQuotes.find((q) => q.cfi === sel.cfi);
+    const now = nowIso();
+    const q: Quote = same
+      ? { ...($state.snapshot(same) as Quote), color, updatedAt: now }
+      : {
+          id: newId(),
+          createdAt: now,
+          updatedAt: now,
+          itemId,
+          text: sel.text.trim(),
+          location: quoteLocation(loc.chapter, loc.fraction),
+          fileId,
+          cfi: sel.cfi,
+          color,
+        };
+    clearSelection();
+    await library.saveQuote(q);
+    toasts.show('Highlighted. It’s in your quotes too.', 'info', 5000, {
+      label: 'Add a note',
+      run: () => {
+        editingQuote = library.quotesFor(itemId).find((x) => x.id === q.id) ?? q;
+        sheet = 'edit-quote';
+      },
+    });
+  }
+
+  async function recolour(q: Quote, color: HighlightColor) {
+    const next = { ...($state.snapshot(q) as Quote), color };
+    shownQuote = next;
+    await library.saveQuote(next);
   }
 
   async function removeWord(w: VocabWord) {
@@ -826,12 +870,14 @@
     post({ type: 'ink-mode', tool: inking ? { ...inkTool } : null });
   });
 
-  // While the tools are out, messages show at the top of the screen instead of over them.
+  // While something is open at the bottom (the writing tools, the bar for selected text, a
+  // highlight or word that was tapped), messages show at the top of the screen instead of over it.
+  const bottomPanel = $derived(phase === 'reading' && !sheet && (inking || !!selection || !!shownQuote || !!shownWord));
   $effect(() => {
-    if (!inking) return;
+    if (!bottomPanel) return;
     const root = document.documentElement;
-    root.classList.add('inking');
-    return () => root.classList.remove('inking');
+    root.classList.add('reader-panel');
+    return () => root.classList.remove('reader-panel');
   });
 
   // Each page's handwriting as the frame has it: what changes in the library (from another
@@ -1034,11 +1080,26 @@
   {#if shownQuote && !sheet}
     <div class="quote-pop" role="dialog" aria-label="Saved quote">
       <div class="row qp-head">
-        <span class="small muted">Your quote{shownQuote.location ? ` · ${shownQuote.location}` : ''}</span>
+        <span class="small muted">{shownQuote.color ? 'Your highlight' : 'Your quote'}{shownQuote.location ? ` · ${shownQuote.location}` : ''}</span>
         <button type="button" class="btn ghost icon small" aria-label="Close" onclick={() => (shownQuote = null)}><Icon name="close" size={16} /></button>
       </div>
-      <blockquote>{shownQuote.text}</blockquote>
+      <blockquote style:--qc={HIGHLIGHTS.find((h) => h.id === shownQuote?.color)?.swatch}>{shownQuote.text}</blockquote>
       {#if shownQuote.note}<p class="small muted qp-note">{shownQuote.note}</p>{/if}
+      <div class="hl-row" role="radiogroup" aria-label="Highlight colour">
+        {#each HIGHLIGHTS as h (h.id)}
+          <button
+            type="button"
+            role="radio"
+            class="hl-dot"
+            class:on={shownQuote.color === h.id}
+            aria-checked={shownQuote.color === h.id}
+            aria-label={h.name}
+            title={h.name}
+            style:--c={h.swatch}
+            onclick={() => recolour(shownQuote!, h.id)}
+          ></button>
+        {/each}
+      </div>
       <div class="row qp-actions">
         <button
           type="button"
@@ -1047,7 +1108,7 @@
             editingQuote = shownQuote;
             shownQuote = null;
             sheet = 'edit-quote';
-          }}><Icon name="edit" size={15} /> Edit</button
+          }}><Icon name="edit" size={15} /> {shownQuote.note ? 'Edit' : 'Note'}</button
         >
         <button type="button" class="btn small" onclick={() => copyQuote(shownQuote!)}><Icon name="copy" size={15} /> Copy</button>
         <button type="button" class="btn ghost small danger-text" onclick={() => removeQuote(shownQuote!)}>Remove</button>
@@ -1089,13 +1150,29 @@
 
   {#if phase === 'reading' && selection && !sheet}
     <div class="select-bar" role="toolbar" aria-label="Selected text">
-      <button type="button" class="btn primary small" onclick={() => pick('quote')}><Icon name="quote" size={16} /> Save quote</button>
-      {#if word}
-        <button type="button" class="btn small" onclick={() => pick('word')}>
-          <Icon name="words" size={16} /> <span class="word">Add to Words</span>
-        </button>
+      {#if selection.cfi}
+        <div class="sb-colours" role="group" aria-label="Highlight">
+          {#each HIGHLIGHTS as h (h.id)}
+            <button
+              type="button"
+              class="hl-dot"
+              aria-label="Highlight in {h.name.toLowerCase()}"
+              title="Highlight ({h.name.toLowerCase()})"
+              style:--c={h.swatch}
+              onclick={() => highlight(h.id)}
+            ></button>
+          {/each}
+        </div>
       {/if}
-      <button type="button" class="btn ghost icon small" aria-label="Clear selection" onclick={clearSelection}><Icon name="close" size={16} /></button>
+      <div class="sb-actions">
+        <button type="button" class="btn small" onclick={() => pick('quote')}><Icon name="quote" size={16} /> Save quote</button>
+        {#if word}
+          <button type="button" class="btn small" onclick={() => pick('word')}>
+            <Icon name="words" size={16} /> <span class="word">Add to Words</span>
+          </button>
+        {/if}
+      </div>
+      <button type="button" class="btn ghost icon small sb-close" aria-label="Clear selection" onclick={clearSelection}><Icon name="close" size={16} /></button>
     </div>
   {:else if phase === 'reading' && inking}
     <div class="ink-bar" role="toolbar" aria-label="Write on the pages">
@@ -1624,6 +1701,12 @@
     overflow-wrap: anywhere;
   }
 
+  /* A highlight: a bar in its colour. */
+  .quote-pop blockquote[style] {
+    border-left: 3px solid var(--qc);
+    padding-left: 0.6rem;
+  }
+
   .qp-note {
     margin: 0.4rem 0 0;
   }
@@ -1637,13 +1720,18 @@
     color: var(--danger);
   }
 
+  /* Highlight colours on top, the quote and word buttons under them (one line on wider screens). */
   .select-bar {
     position: absolute;
     left: 0.75rem;
     right: 0.75rem;
     bottom: calc(env(safe-area-inset-bottom) + 0.6rem);
     z-index: 2;
-    display: flex;
+    display: grid;
+    grid-template-columns: 1fr auto;
+    grid-template-areas:
+      'colours close'
+      'actions actions';
     align-items: center;
     gap: 0.4rem;
     padding: 0.45rem;
@@ -1652,6 +1740,51 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: var(--shadow);
+  }
+
+  .select-bar:not(:has(.sb-colours)) {
+    grid-template-areas: 'actions close';
+  }
+
+  .sb-colours {
+    grid-area: colours;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    padding: 0 0.2rem;
+  }
+
+  .sb-actions {
+    grid-area: actions;
+    display: flex;
+    gap: 0.4rem;
+    min-width: 0;
+  }
+
+  .sb-close {
+    grid-area: close;
+  }
+
+  .hl-dot {
+    flex: none;
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid var(--surface);
+    background: var(--c);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+    cursor: pointer;
+  }
+
+  .hl-dot.on {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  .hl-row {
+    display: flex;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
   }
 
   .ink-bar {
@@ -1803,6 +1936,14 @@
       left: 50%;
       right: auto;
       translate: -50% 0;
+      grid-template-columns: auto auto auto;
+      grid-template-areas: 'colours actions close';
+      gap: 0.4rem 0.6rem;
+    }
+
+    .select-bar:not(:has(.sb-colours)) {
+      grid-template-columns: auto auto;
+      grid-template-areas: 'actions close';
     }
   }
 

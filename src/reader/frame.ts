@@ -19,6 +19,7 @@ import {
   type TocEntry,
   type ToFrame,
 } from '../lib/reader';
+import type { HighlightColor } from '../lib/types';
 
 const post = (m: FromFrame) => parent.postMessage(m, location.origin);
 
@@ -26,7 +27,7 @@ let view: View | null = null;
 let file: File | null = null;
 let prefs: ReaderPrefs | null = null;
 let lang = '';
-let annotations = new Set<string>(); // cfis of saved quotes, highlighted light grey
+let annotations = new Map<string, HighlightColor | undefined>(); // saved quotes: place → highlight colour (none: light grey)
 let words: string[] = []; // saved words, highlighted mint green wherever they appear
 const WORD = 'word:'; // start of a word highlight's key: word:<n>:<the word>
 const wordMarks = new Map<number, string[]>(); // the word highlights drawn in each chapter
@@ -152,11 +153,11 @@ async function open(f: File, cfi: string | undefined, p: ReaderPrefs, start?: St
   // Saved quotes and words are highlighted; again whenever a chapter is laid out.
   v.addEventListener('create-overlay', (e) => {
     const { index } = (e as CustomEvent<{ index: number }>).detail;
-    void markQuotes(annotations).then(() => markWords(index));
+    void markQuotes().then(() => markWords(index));
   });
   v.addEventListener('draw-annotation', (e) => {
-    const { draw } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void }>).detail;
-    draw(marker, style('quote'));
+    const { draw, annotation } = (e as CustomEvent<{ draw: (f: unknown, o: unknown) => void; annotation: { color?: HighlightColor } }>).detail;
+    draw(marker, style('quote', annotation?.color));
   });
   v.addEventListener('show-annotation', (e) => {
     annotationTapped = true;
@@ -193,7 +194,7 @@ async function open(f: File, cfi: string | undefined, p: ReaderPrefs, start?: St
 
 // ---- highlights ----
 
-const style = (kind: 'quote' | 'word') => markStyle(kind, (wanted ?? prefs)?.theme ?? 'sepia');
+const style = (kind: 'quote' | 'word', color?: HighlightColor) => markStyle(kind, (wanted ?? prefs)?.theme ?? 'sepia', color);
 
 /** A highlighter mark over the text (one rounded box per line it covers). */
 function marker(rects: OverlayRect[], s: MarkStyle): SVGElement {
@@ -214,11 +215,13 @@ function marker(rects: OverlayRect[], s: MarkStyle): SVGElement {
 }
 
 /**
- * Highlights saved quotes. Words go on top of them afterwards (see markWords), so a tap on
- * a word inside a quote shows the word.
+ * Highlights saved quotes (all, or these), each in its colour. Words go on top of them
+ * afterwards (see markWords), so a tap on a word inside a quote shows the word.
  */
-function markQuotes(cfis: Iterable<string>): Promise<unknown> {
-  return Promise.all([...cfis].map((cfi) => view?.addAnnotation({ value: cfi }).catch(() => {})));
+function markQuotes(cfis: Iterable<string> = annotations.keys()): Promise<unknown> {
+  // The colour rides along on the annotation, to 'draw-annotation'.
+  const mark = (cfi: string) => ({ value: cfi, color: annotations.get(cfi) }) as { value: string };
+  return Promise.all([...cfis].map((cfi) => view?.addAnnotation(mark(cfi)).catch(() => {})));
 }
 
 /** Highlights the saved words in a laid-out chapter (or every chapter on screen). */
@@ -237,7 +240,7 @@ function markWords(index?: number) {
 
 /** Highlights drawn again (in the new theme's colours). */
 function redrawMarks() {
-  void markQuotes(annotations).then(() => markWords());
+  void markQuotes().then(() => markWords());
 }
 
 let selectionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -493,11 +496,12 @@ addEventListener('message', (e: MessageEvent<ToFrame>) => {
       void search(m.query);
       break;
     case 'annotations': {
-      const next = new Set(m.cfis);
-      for (const cfi of annotations) if (!next.has(cfi)) void view?.deleteAnnotation({ value: cfi }).catch(() => {});
-      const added = [...next].filter((cfi) => !annotations.has(cfi));
+      const next = new Map(m.marks.map((k) => [k.cfi, k.color] as const));
+      for (const cfi of annotations.keys()) if (!next.has(cfi)) void view?.deleteAnnotation({ value: cfi }).catch(() => {});
+      // New ones, and ones whose colour changed (drawn again over the old mark).
+      const changed = [...next].filter(([cfi, color]) => !annotations.has(cfi) || annotations.get(cfi) !== color).map(([cfi]) => cfi);
       annotations = next;
-      if (added.length) void markQuotes(added).then(() => markWords());
+      if (changed.length) void markQuotes(changed).then(() => markWords());
       break;
     }
     case 'words':

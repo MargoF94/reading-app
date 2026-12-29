@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { percentOf, type SearchHit, type TocEntry } from '../../lib/reader';
+  import { highlightSwatch, percentOf, type SearchHit, type TocEntry } from '../../lib/reader';
   import type { Quote, ReaderBookmark } from '../../lib/types';
   import Icon from '../Icon.svelte';
 
@@ -134,7 +134,7 @@
     {#if quotes.length}
       <ol class="toc">
         {#each quotes as q (q.id)}
-          <li>
+          <li class="quote" style:--qc={highlightSwatch(q.color)}>
             <button type="button" onclick={() => ongo(q.cfi!)}>
               <span class="entry">
                 <span class="qt">“{q.text.length > 160 ? q.text.slice(0, 160) + '…' : q.text}”</span>
@@ -145,7 +145,7 @@
         {/each}
       </ol>
     {:else}
-      <p class="small muted">No quotes saved in the reader yet. Select text on a page, then Save quote.</p>
+      <p class="small muted">No highlights or quotes yet. Select text on a page, then pick a colour to highlight it, or Save quote.</p>
     {/if}
   {:else}
     <form class="search" onsubmit={submit}>
@@ -262,6 +262,12 @@
   }
 
   /* Each row is one wide button (not the small remove button beside a bookmark). */
+  /* A highlight: a bar in its colour beside the passage. */
+  .quote[style] .entry {
+    border-left: 3px solid var(--qc);
+    padding-left: 0.6rem;
+  }
+
   .toc button:where(:not(.rm)),
   .hits button {
     width: 100%;

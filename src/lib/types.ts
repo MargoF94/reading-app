@@ -394,14 +394,19 @@ export interface VocabWord extends BaseRecord {
 }
 
 /** A passage saved from a book or fic. */
+/** Highlight colours for quotes (lib/reader.ts HIGHLIGHTS). */
+export type HighlightColor = 'yellow' | 'orange' | 'pink' | 'purple' | 'blue';
+
 export interface Quote extends BaseRecord {
   itemId: string;
   text: string;
   location?: string; // where it is: "p. 42", "ch. 3", "loc. 1234"
   note?: string; // the reader's own thoughts on it
-  /** Saved from the in-app reader: the EPUB and the place in it, to open the book there again. */
+  /** Saved from the in-app reader: the EPUB or PDF and the place in it, to open the book there again. */
   fileId?: string;
   cfi?: string;
+  /** Highlighted in this colour (in the reader, and beside it in lists); none: light grey in the reader. */
+  color?: HighlightColor;
 }
 
 export type TimeSource = 'reader' | 'timer' | 'manual';

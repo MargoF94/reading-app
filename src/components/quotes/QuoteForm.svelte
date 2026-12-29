@@ -1,6 +1,7 @@
 <script lang="ts">
+  import { HIGHLIGHTS } from '../../lib/reader';
   import { library } from '../../lib/store.svelte';
-  import type { Item, Quote } from '../../lib/types';
+  import type { HighlightColor, Item, Quote } from '../../lib/types';
   import { newId, nowIso } from '../../lib/util';
 
   // Add (or edit) a quote from a book or fic.
@@ -14,7 +15,7 @@
   }: {
     item: Item;
     quote?: Quote;
-    initial?: Pick<Quote, 'text' | 'location' | 'fileId' | 'cfi'>;
+    initial?: Pick<Quote, 'text' | 'location' | 'fileId' | 'cfi' | 'color'>;
     onclose: () => void;
     onsaved?: (q: Quote) => void;
   } = $props();
@@ -26,6 +27,9 @@
   let text = $state(editing?.text ?? start?.text ?? '');
   let location = $state(editing?.location ?? start?.location ?? '');
   let note = $state(editing?.note ?? '');
+  let color = $state<HighlightColor | undefined>(editing?.color ?? start?.color);
+  // Saved from the reader: the colour is how it's highlighted there.
+  const inReader = !!(editing?.cfi ?? start?.cfi);
   let error = $state('');
   let saving = $state(false);
 
@@ -57,6 +61,7 @@
         note: note.trim() || undefined,
         fileId: editing?.fileId ?? start?.fileId,
         cfi: editing?.cfi ?? start?.cfi,
+        color,
       };
       await library.saveQuote(record);
       onsaved?.(record);
@@ -81,6 +86,27 @@
     <span>Your note <span class="muted">(optional)</span></span>
     <textarea bind:value={note} rows="2" placeholder="Why it stayed with you"></textarea>
   </label>
+  <div class="field">
+    <span id="quote-colour">{inReader ? 'Highlight colour' : 'Colour'} <span class="muted">(optional)</span></span>
+    <div class="colours" role="radiogroup" aria-labelledby="quote-colour">
+      <button type="button" role="radio" class="none" class:on={!color} aria-checked={!color} onclick={() => (color = undefined)}>
+        {inReader ? 'Grey' : 'None'}
+      </button>
+      {#each HIGHLIGHTS as h (h.id)}
+        <button
+          type="button"
+          role="radio"
+          class="dot"
+          class:on={color === h.id}
+          aria-checked={color === h.id}
+          aria-label={h.name}
+          title={h.name}
+          style:--c={h.swatch}
+          onclick={() => (color = h.id)}
+        ></button>
+      {/each}
+    </div>
+  </div>
 
   {#if error}<p class="error small" role="alert" style="margin:0">{error}</p>{/if}
 
@@ -103,5 +129,46 @@
 
   .error {
     color: var(--danger);
+  }
+
+  .colours {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .colours button {
+    cursor: pointer;
+  }
+
+  .dot {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid var(--surface);
+    background: var(--c);
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 28%, transparent);
+  }
+
+  .none {
+    height: 30px;
+    padding: 0 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: none;
+    color: var(--text-2);
+    font: inherit;
+    font-size: 0.85rem;
+  }
+
+  .dot.on,
+  .none.on {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  .none.on {
+    color: var(--text);
   }
 </style>

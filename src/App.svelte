@@ -570,8 +570,8 @@
     }
   }
 
-  /* The writing tools on a PDF's pages sit at the bottom: messages go to the top. */
-  :global(html.inking) .toasts {
+  /* Something open at the bottom of the reader (writing tools, selected text): messages go to the top. */
+  :global(html.reader-panel) .toasts {
     top: calc(env(safe-area-inset-top) + 0.75rem);
     bottom: auto;
   }

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { appearances, charKey, characterForTag, characterHref, tagName, type CharacterEntry } from '../../lib/characters';
   import { renderMarkdown } from '../../lib/markdown';
-  import { percentOf, type TocEntry } from '../../lib/reader';
+  import { highlightSwatch, percentOf, type TocEntry } from '../../lib/reader';
   import { byDate, formatDuration } from '../../lib/readingTime';
   import { seriesOf } from '../../lib/series';
   import { library } from '../../lib/store.svelte';
@@ -498,12 +498,12 @@
       <h3>Saved from this book</h3>
       {#each quotes.slice(0, QUOTES_SHOWN) as q (q.id)}
         {#if canGo(q)}
-          <button type="button" class="quote" onclick={() => ongo(q.cfi!)}>
+          <button type="button" class="quote" style:border-left-color={highlightSwatch(q.color)} onclick={() => ongo(q.cfi!)}>
             <span class="qt">{q.text.length > 220 ? q.text.slice(0, 220) + '…' : q.text}</span>
             {#if q.location}<small>{q.location}</small>{/if}
           </button>
         {:else}
-          <div class="quote">
+          <div class="quote" style:border-left-color={highlightSwatch(q.color)}>
             <span class="qt">{q.text.length > 220 ? q.text.slice(0, 220) + '…' : q.text}</span>
             {#if q.location}<small>{q.location}</small>{/if}
           </div>
