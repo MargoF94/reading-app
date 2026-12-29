@@ -80,14 +80,14 @@
   const wideLayout = $derived(winWidth >= WIDE_MIN_WIDTH && prefs.wide !== 'columns' ? prefs.wide : null);
   let sheet = $state<null | 'settings' | 'contents' | 'quote' | 'word' | 'edit-quote' | 'edit-word' | 'timeline'>(null);
   // Text selected in the book, to save as a quote or look up as a word.
-  let selection = $state<{ text: string; cfi?: string; sentence?: string } | null>(null);
+  let selection = $state<{ text: string; cfi?: string; sentence?: string; location?: string } | null>(null);
   const word = $derived(selection ? selectedWord(selection.text) : undefined);
   // What the open quote or word sheet was started with (the selection may change meanwhile).
   let picked = $state<{ text: string; cfi?: string; sentence?: string; word?: string; location: string } | null>(null);
 
   function pick(kind: 'quote' | 'word') {
     if (!selection) return;
-    picked = { ...selection, word, location: quoteLocation(loc.chapter, loc.fraction) };
+    picked = { ...selection, word, location: selection.location ?? quoteLocation(loc.chapter, loc.fraction) };
     sheet = kind;
   }
   let loc = $state<{
@@ -205,7 +205,7 @@
           updatedAt: now,
           itemId,
           text: sel.text.trim(),
-          location: quoteLocation(loc.chapter, loc.fraction),
+          location: sel.location ?? quoteLocation(loc.chapter, loc.fraction),
           fileId,
           cfi: sel.cfi,
           color,
@@ -604,7 +604,7 @@
         break;
       case 'selection':
         activity();
-        selection = m.text ? { text: m.text, cfi: m.cfi, sentence: m.sentence } : null;
+        selection = m.text ? { text: m.text, cfi: m.cfi, sentence: m.sentence, location: m.location } : null;
         if (selection) controls = false;
         break;
       case 'error':

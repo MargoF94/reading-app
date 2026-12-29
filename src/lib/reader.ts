@@ -287,8 +287,11 @@ export type FromFrame =
   | { type: 'key'; key: string }
   | { type: 'search-hits'; hits: SearchHit[] }
   | { type: 'search-done'; total: number }
-  /** Text selected in the book (empty when the selection goes away). */
-  | { type: 'selection'; text: string; cfi?: string; sentence?: string }
+  /**
+   * Text selected in the book (empty when the selection goes away). In a PDF, `location` says
+   * where it is ("Intro · p. 12"): the page you're on may be another one.
+   */
+  | { type: 'selection'; text: string; cfi?: string; sentence?: string; location?: string }
   | { type: 'error'; message: string }
   // PDFs only:
   /** A page's handwriting changed (a stroke written or erased, undone or redone). */

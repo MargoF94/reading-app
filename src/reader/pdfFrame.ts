@@ -1,11 +1,34 @@
 // Runs inside pdf-frame.html: shows a PDF's pages one under another with PDF.js, and lets you
-// write on them. It talks to the reader page (its parent) with the same messages as the EPUB
-// frame, so the reader saves your place, reading time and progress the same way. Handwriting is
-// kept by the reader (with your library); this frame draws it and sends what you write.
+// write on them, and select their text to highlight it. It talks to the reader page (its parent)
+// with the same messages as the EPUB frame, so the reader saves your place, reading time,
+// progress and quotes the same way. Handwriting and highlights are kept by the reader (with your
+// library); this frame draws them and sends what you write or select.
 import { addPoint, INK_WIDTH, inkKey, packPoints, strokePath, touches, unpackPoints, type InkPoint } from '../lib/ink';
-import { openPdf, pdfCfi, pdfFraction, pdfOutline, pdfPlace, type PdfHeading, type PDFDocumentProxy } from '../lib/pdf';
-import { THEME_COLORS, type FromFrame, type InkTool, type ReaderPrefs, type SearchHit, type StartPlace, type ToFrame } from '../lib/reader';
-import type { InkStroke } from '../lib/types';
+import {
+  openPdf,
+  pdfCfi,
+  pdfFraction,
+  pdfHighlight,
+  pdfHighlightCfi,
+  pdfOutline,
+  pdfPlace,
+  type PdfHeading,
+  type PdfSpan,
+  type PDFDocumentProxy,
+} from '../lib/pdf';
+import {
+  markStyle,
+  sentenceAt,
+  THEME_COLORS,
+  type FromFrame,
+  type InkTool,
+  type QuoteMark,
+  type ReaderPrefs,
+  type SearchHit,
+  type StartPlace,
+  type ToFrame,
+} from '../lib/reader';
+import type { HighlightColor, InkStroke } from '../lib/types';
 
 const post = (m: FromFrame) => parent.postMessage(m, location.origin);
 
@@ -34,6 +57,21 @@ interface PageView {
   strokes: InkStroke[];
   inkShown: boolean; // the svg shows `strokes`
   marks: HTMLDivElement | null; // search matches
+  hls: HTMLDivElement | null; // highlights
+  text: HTMLDivElement | null; // the page's words, invisible over its drawing, to select (near the screen only)
+  textDivs: HTMLElement[]; // the words' pieces, one for each of its text's (PageText.items), in order
+  textInfo: PageText | null;
+  textLoading: boolean;
+}
+
+// The layers on a page, bottom to top: its drawing (the canvas, always first), highlights, search
+// matches, handwriting, and its words to select. Each is added when first needed.
+const LAYERS = ['hls', 'marks', 'ink', 'text'] as const;
+function addLayer(p: PageView, el: Element, layer: (typeof LAYERS)[number]) {
+  el.setAttribute('data-layer', layer);
+  const rank = LAYERS.indexOf(layer);
+  const above = [...p.el.children].find((c) => LAYERS.indexOf(c.getAttribute('data-layer') as (typeof LAYERS)[number]) > rank);
+  p.el.insertBefore(el, above ?? null);
 }
 
 let pdf: PDFDocumentProxy | null = null;
@@ -68,6 +106,8 @@ function layout() {
     s.top = `${y}px`;
     s.width = `${width}px`;
     s.height = `${h}px`;
+    // The page's words (PDF.js's text layer) are sized by this: they follow the zoom by themselves.
+    s.setProperty('--total-scale-factor', String(width / p.w));
     y += h + GAP;
   }
   pagesEl.style.width = `${outerWidth}px`;
@@ -131,6 +171,12 @@ function goToPage(page: number, within: number, reason: 'jump' | 'anchor', smoot
   const i = clamp(page, 1, pages.length) - 1;
   const top = within > 0 ? tops[i] + within * heights[i] : tops[i] - GAP / 2;
   setScroll(top, scroller.scrollLeft, reason, smooth);
+}
+
+/** A search match or a highlight: shown a third of the way down the screen, with the lines before it. */
+function goToText(page: number, within: number, reason: 'jump' | 'anchor') {
+  const i = page - 1;
+  setScroll(tops[i] + within * heights[i] - scroller.clientHeight / 3, scroller.scrollLeft, reason);
 }
 
 /** Lays the pages out again (new size or zoom), keeping the same place on screen. */
@@ -231,10 +277,15 @@ async function pump() {
     for (;;) {
       const [a, b] = visibleRange();
       // Pages far away give their memory back (iPhones have little for pictures).
-      for (const p of pages) if (p.canvas && (p.n - 1 < a - 3 || p.n - 1 > b + 3)) freeCanvas(p);
+      for (const p of pages) {
+        if (p.canvas && (p.n - 1 < a - 3 || p.n - 1 > b + 3)) freeCanvas(p);
+        if (p.text && (p.n - 1 < a - 4 || p.n - 1 > b + 4) && !holdsSelection(p)) freeText(p);
+      }
       for (let i = Math.max(0, a - 2); i <= Math.min(pages.length - 1, b + 2); i++) {
         showInk(pages[i]);
         showMarks(pages[i]);
+        void showHighlights(pages[i]);
+        void showText(pages[i]);
       }
       // The pages on screen first, then the ones either side.
       const wanted: PageView[] = [];
@@ -299,7 +350,7 @@ function ensureSvg(p: PageView): SVGSVGElement {
   if (!p.svg) {
     const svg = document.createElementNS(SVG, 'svg');
     svg.setAttribute('preserveAspectRatio', 'none');
-    p.el.append(svg);
+    addLayer(p, svg, 'ink');
     p.svg = svg;
   }
   p.svg.setAttribute('viewBox', `0 0 ${INK_WIDTH} ${INK_WIDTH * ratioOf(p)}`);
@@ -406,7 +457,7 @@ interface Erase {
 let drawing: Stroke | null = null;
 let erasing: Erase | null = null;
 let panning: { id: number; x: number; y: number } | null = null;
-let tap: { id: number; x: number; y: number; t: number } | null = null;
+let tap: { id: number; x: number; y: number; t: number; selected: boolean } | null = null;
 const touchIds = new Set<number>();
 let penDown = false;
 let penSeen = false; // a pen (Apple Pencil) has written here: fingers then move the page instead
@@ -480,8 +531,11 @@ pagesEl.addEventListener('pointerdown', (e) => {
   userInput = true;
   if (e.pointerType === 'touch') touchIds.add(e.pointerId);
   if (!tool) {
-    // Reading: a tap shows or hides the reader's controls.
-    tap = touchIds.size > 1 || (e.pointerType === 'mouse' && e.button !== 0) ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() };
+    // Reading: a tap shows or hides the reader's controls (or opens a highlight).
+    tap =
+      touchIds.size > 1 || (e.pointerType === 'mouse' && e.button !== 0)
+        ? null
+        : { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now(), selected: hadSelection || !document.getSelection()?.isCollapsed };
     return;
   }
   if (e.pointerType === 'pen') {
@@ -552,7 +606,7 @@ function pointerEnd(e: PointerEvent) {
     else finishErase();
   }
   if (tap?.id === e.pointerId) {
-    if (e.type === 'pointerup' && !tool && Date.now() - tap.t < 450) post({ type: 'tap' });
+    if (e.type === 'pointerup' && !tool && Date.now() - tap.t < 450) tapped(e, tap.selected);
     tap = null;
   }
 }
@@ -709,10 +763,13 @@ addEventListener('keydown', (e) => {
 
 // ---- search ----
 
+type TextContent = Awaited<ReturnType<Awaited<ReturnType<PDFDocumentProxy['getPage']>>['getTextContent']>>;
 interface PageText {
   text: string;
   items: { start: number; end: number; str: string; font: string; transform: number[]; width: number; height: number }[];
   vp: { width: number; height: number; convertToViewportPoint: (x: number, y: number) => number[] };
+  /** As PDF.js gave it: the page's words to select are laid out from it, piece for piece. */
+  content: TextContent;
 }
 const texts = new Map<number, Promise<PageText>>();
 
@@ -733,7 +790,7 @@ function pageText(n: number): Promise<PageText> {
         items.push({ start, end: text.length, str: it.str, font, transform: it.transform, width: it.width, height: it.height });
         if (it.hasEOL) text += '\n';
       }
-      return { text, items, vp: page.getViewport({ scale: 1 }) };
+      return { text, items, vp: page.getViewport({ scale: 1 }), content };
     })();
     texts.set(n, t);
   }
@@ -849,7 +906,7 @@ function showMarks(p: PageView) {
     s.style.height = `${b.h * 100}%`;
     marks.append(s);
   }
-  p.el.append(marks);
+  addLayer(p, marks, 'marks');
   p.marks = marks;
 }
 
@@ -859,6 +916,283 @@ function clearMarks() {
     p.marks?.remove();
     p.marks = null;
   }
+}
+
+// ---- selecting text ----
+//
+// Each page near the screen has its words laid over its drawing, invisible, where the PDF draws
+// them (PDF.js's text layer), so they can be selected like a web page's: to highlight, save as
+// a quote or look up. Scanned pages (pictures of text) have no words to select.
+
+const textLayers = new Map<HTMLDivElement, HTMLDivElement>(); // each page's words → its end marker
+const textless = new Set<number>(); // pages with no words (scans), or whose words couldn't be laid out
+
+async function showText(p: PageView) {
+  if (p.text || p.textLoading || textless.has(p.n) || !pdf) return;
+  const doc = pdf;
+  p.textLoading = true;
+  try {
+    const [t, page, { TextLayer }] = await Promise.all([pageText(p.n), doc.getPage(p.n), import('pdfjs-dist')]);
+    if (doc !== pdf || p.text) return;
+    p.textInfo = t;
+    if (!t.text.trim()) {
+      textless.add(p.n);
+      return;
+    }
+    const div = document.createElement('div');
+    div.className = 'textLayer';
+    const viewport = page.getViewport({ scale: 1 });
+    const layer = new TextLayer({ textContentSource: t.content, container: div, viewport });
+    await layer.render();
+    if (doc !== pdf || p.text) return;
+    // Sized by the page's scale (set on the page as it's laid out): the zoom needs nothing more.
+    const dims = viewport.rawDims as { pageWidth: number; pageHeight: number };
+    div.style.width = `calc(var(--total-scale-factor) * ${dims.pageWidth}px)`;
+    div.style.height = `calc(var(--total-scale-factor) * ${dims.pageHeight}px)`;
+    const end = document.createElement('div');
+    end.className = 'endOfContent';
+    div.append(end);
+    div.addEventListener('mousedown', () => div.classList.add('selecting'));
+    textLayers.set(div, end);
+    p.text = div;
+    p.textDivs = layer.textDivs;
+    addLayer(p, div, 'text');
+  } catch (err) {
+    if (doc === pdf) textless.add(p.n);
+    console.error(err);
+  } finally {
+    p.textLoading = false;
+  }
+}
+
+function freeText(p: PageView) {
+  if (!p.text) return;
+  textLayers.delete(p.text);
+  p.text.remove();
+  p.text = null;
+  p.textDivs = [];
+}
+
+function holdsSelection(p: PageView): boolean {
+  const sel = document.getSelection();
+  return !!p.text && !!sel && sel.rangeCount > 0 && !sel.isCollapsed && sel.getRangeAt(0).intersectsNode(p.text);
+}
+
+// Between words and lines there's nothing to select: when the pointer goes there, the selection
+// would jump to the end of the page. A marker after the text, moved next to where the selection
+// is changing, keeps it steady (as PDF.js's own viewer does; newer Chromes don't need it).
+let pressing = false;
+let prevRange: Range | null = null;
+const steadyByItself = (() => {
+  const v = /\bChrome\/(\d+)\b/.exec(navigator.userAgent)?.[1];
+  return 'MozAppearance' in document.documentElement.style || (!!v && Number(v) >= 148);
+})();
+
+function resetEnd(end: HTMLDivElement, layer: HTMLDivElement) {
+  layer.append(end);
+  end.style.width = '';
+  end.style.height = '';
+  end.style.userSelect = '';
+  layer.classList.remove('selecting');
+}
+document.addEventListener('pointerdown', () => (pressing = true));
+document.addEventListener('pointerup', () => {
+  pressing = false;
+  textLayers.forEach(resetEnd);
+});
+addEventListener('blur', () => {
+  pressing = false;
+  textLayers.forEach(resetEnd);
+});
+document.addEventListener('keyup', () => {
+  if (!pressing) textLayers.forEach(resetEnd);
+});
+
+function steadySelection() {
+  const sel = document.getSelection();
+  if (!sel?.rangeCount) {
+    textLayers.forEach(resetEnd);
+    prevRange = null;
+    return;
+  }
+  const range = sel.getRangeAt(0);
+  for (const [layer, end] of textLayers) {
+    if ((!range.collapsed || pressing) && range.intersectsNode(layer)) layer.classList.add('selecting');
+    else resetEnd(end, layer);
+  }
+  if (steadyByItself) return;
+  const modifyStart =
+    !!prevRange &&
+    (range.compareBoundaryPoints(Range.END_TO_END, prevRange) === 0 || range.compareBoundaryPoints(Range.START_TO_END, prevRange) === 0);
+  let anchor: Node | null = modifyStart ? range.startContainer : range.endContainer;
+  if (anchor.nodeType === Node.TEXT_NODE) anchor = anchor.parentNode;
+  if (!modifyStart && range.endOffset === 0) {
+    do {
+      while (anchor && !anchor.previousSibling) anchor = anchor.parentNode;
+      anchor = anchor?.previousSibling ?? null;
+    } while (anchor && !anchor.childNodes.length);
+  }
+  const layer = anchor?.parentElement?.closest<HTMLDivElement>('.textLayer');
+  const end = layer ? textLayers.get(layer) : undefined;
+  if (anchor && layer && end && anchor.parentElement) {
+    end.style.width = layer.style.width;
+    end.style.height = layer.style.height;
+    end.style.userSelect = 'text';
+    anchor.parentElement.insertBefore(end, modifyStart ? anchor : anchor.nextSibling);
+  }
+  prevRange = range.cloneRange();
+}
+
+/** What's selected: the text it covers on each page, in the pages' own text (PageText). */
+function selectedSpans(): PdfSpan[] {
+  const sel = document.getSelection();
+  if (!sel?.rangeCount || sel.isCollapsed) return [];
+  const range = sel.getRangeAt(0);
+  const out: PdfSpan[] = [];
+  for (const p of pages) {
+    const t = p.textInfo;
+    if (!p.text || !t || !range.intersectsNode(p.text)) continue;
+    let a = Infinity;
+    let b = -1;
+    p.textDivs.forEach((div, i) => {
+      const node = div.firstChild;
+      const item = t.items[i];
+      if (!node || !item || !div.isConnected || !range.intersectsNode(div)) return;
+      const len = item.str.length;
+      const s = range.startContainer === node ? range.startOffset : range.startContainer === div && range.startOffset ? len : 0;
+      const e = range.endContainer === node ? range.endOffset : range.endContainer === div && !range.endOffset ? 0 : len;
+      if (e <= s) return;
+      a = Math.min(a, item.start + s);
+      b = Math.max(b, item.start + Math.min(e, len));
+    });
+    if (b > a) out.push({ page: p.n, a, b });
+  }
+  return out;
+}
+
+// A word broken across two lines ("won-" "derful") is joined in quotes. Same length, so places
+// in the text stay where they were.
+const unbreak = (text: string) => text.replace(/(\p{L})[-\u2010\u00ad]\n(\p{Ll})/gu, '$1\u200b\u200b$2');
+const tidy = (text: string) => text.replace(/\u200b/g, '').replace(/\s+/g, ' ').trim();
+
+let selectionTimer: ReturnType<typeof setTimeout> | undefined;
+let hadSelection = false;
+
+/** Tells the reader what's selected, with its place (a highlight's), page and sentence. */
+function reportSelection() {
+  const spans = selectedSpans();
+  const text = tidy(spans.map((s) => unbreak(pages[s.page - 1].textInfo!.text).slice(s.a, s.b)).join('\n'));
+  if (!text) {
+    if (hadSelection) post({ type: 'selection', text: '' });
+    hadSelection = false;
+    return;
+  }
+  hadSelection = true;
+  const first = spans[0];
+  const t = pages[first.page - 1].textInfo!;
+  const bx = boxes(t, first.a, first.b);
+  const heading = headingFor(first.page);
+  post({
+    type: 'selection',
+    text: text.slice(0, 5000),
+    cfi: pdfHighlightCfi(spans, bx.length ? clamp(bx[0].y, 0, 0.99) : 0),
+    sentence: tidy(sentenceAt(unbreak(t.text), first.a, first.b)),
+    location: [heading?.label, `p. ${first.page}`].filter(Boolean).join(' · '),
+  });
+}
+
+document.addEventListener('selectionchange', () => {
+  steadySelection();
+  clearTimeout(selectionTimer);
+  selectionTimer = setTimeout(reportSelection, 250);
+});
+
+/** A tap on the pages: opens a highlight, or shows or hides the reader's controls. */
+function tapped(e: PointerEvent, selected: boolean) {
+  // One that selects (a double click) does nothing more; nor does one that only clears a selection.
+  if (!document.getSelection()?.isCollapsed) return;
+  if (selected) {
+    if (hadSelection) {
+      hadSelection = false;
+      clearTimeout(selectionTimer);
+      post({ type: 'selection', text: '' });
+    }
+    return;
+  }
+  const cfi = highlightAt(e);
+  post(cfi ? { type: 'annotation', cfi } : { type: 'tap' });
+}
+
+// ---- highlights ----
+//
+// Quotes saved from this PDF's text, each drawn in its colour (light grey without one) over the
+// text it covers. Pages are drawn as the PDF has them (usually white), whatever the reader's
+// page colour, so the light page's colours are used.
+
+type HlPart = { cfi: string; color?: HighlightColor; a: number; b: number };
+const hlParts = new Map<number, HlPart[]>(); // by page
+const hlHits = new Map<number, { cfi: string; boxes: Box[] }[]>(); // what's drawn on each page, for taps
+let hlRun = 0;
+
+function setHighlights(marks: QuoteMark[]) {
+  hlParts.clear();
+  for (const m of marks)
+    for (const s of pdfHighlight(m.cfi) ?? []) {
+      const list = hlParts.get(s.page) ?? [];
+      list.push({ cfi: m.cfi, color: m.color, a: s.a, b: s.b });
+      hlParts.set(s.page, list);
+    }
+  hlRun++;
+  hlHits.clear();
+  for (const p of pages) {
+    p.hls?.remove();
+    p.hls = null;
+  }
+  schedule();
+}
+
+async function showHighlights(p: PageView) {
+  const parts = hlParts.get(p.n);
+  if (p.hls || !parts?.length || !pdf) return;
+  const run = hlRun;
+  const layer = document.createElement('div');
+  layer.className = 'hls';
+  p.hls = layer; // drawn once the page's text is in
+  const t = await pageText(p.n).catch(() => null);
+  if (run !== hlRun || p.hls !== layer || !t) return;
+  const hits: { cfi: string; boxes: Box[] }[] = [];
+  for (const part of parts) {
+    const bx = boxes(t, part.a, part.b);
+    const st = markStyle('quote', 'white', part.color);
+    const g = document.createElement('div');
+    g.className = 'hl';
+    g.style.opacity = String(st.opacity);
+    for (const b of bx) {
+      const s = document.createElement('span');
+      s.style.left = `${b.x * 100}%`;
+      s.style.top = `${b.y * 100}%`;
+      s.style.width = `${b.w * 100}%`;
+      s.style.height = `${b.h * 100}%`;
+      s.style.background = st.fill;
+      g.append(s);
+    }
+    layer.append(g);
+    hits.push({ cfi: part.cfi, boxes: bx });
+  }
+  hlHits.set(p.n, hits);
+  addLayer(p, layer, 'hls');
+}
+
+/** The highlight under a tap, if any (the one drawn last, on top, first). */
+function highlightAt(e: PointerEvent): string | null {
+  const p = pageOf(e);
+  const hits = p ? hlHits.get(p.n) : undefined;
+  if (!p || !hits) return null;
+  const r = p.el.getBoundingClientRect();
+  const x = (e.clientX - r.left) / r.width;
+  const y = (e.clientY - r.top) / r.height;
+  for (let i = hits.length - 1; i >= 0; i--) if (hits[i].boxes.some((b) => x >= b.x && x <= b.x + b.w && y >= b.y && y <= b.y + b.h)) return hits[i].cfi;
+  return null;
 }
 
 // ---- opening ----
@@ -895,7 +1229,23 @@ async function open(file: File, cfi: string | undefined, prefs: ReaderPrefs, sta
     num.className = 'num';
     num.textContent = String(i + 1);
     el.append(num);
-    return { n: i + 1, w: first.width, h: first.height, el, canvas: null, drawnAt: 0, svg: null, strokes: [], inkShown: true, marks: null };
+    return {
+      n: i + 1,
+      w: first.width,
+      h: first.height,
+      el,
+      canvas: null,
+      drawnAt: 0,
+      svg: null,
+      strokes: [],
+      inkShown: true,
+      marks: null,
+      hls: null,
+      text: null,
+      textDivs: [],
+      textInfo: null,
+      textLoading: false,
+    };
   });
   pagesEl.replaceChildren(...pages.map((p) => p.el));
   lastWidth = scroller.clientWidth;
@@ -918,7 +1268,8 @@ async function open(file: File, cfi: string | undefined, prefs: ReaderPrefs, sta
     : start
       ? pdfPlace({ cfi: '', fraction: start.fraction }, doc.numPages)
       : { page: 1, within: 0 };
-  goToPage(at.page, at.within, 'anchor');
+  if (pdfHighlight(cfi) && at.within > 0) goToText(at.page, at.within, 'anchor');
+  else goToPage(at.page, at.within, 'anchor');
   report();
   shown = true;
   scroller.focus({ preventScroll: true });
@@ -979,11 +1330,8 @@ addEventListener('message', (e: MessageEvent<ToFrame>) => {
       const hit = m.target.match(/#s(\d+)$/);
       if (hit) chosen = hitBoxes.get(Number(hit[1])) ?? null;
       const at = pdfPlace({ cfi: m.target, fraction: 0 }, pages.length);
-      // A search match is shown a third of the way down the screen, with the lines before it.
-      if (hit && at.within > 0) {
-        const i = at.page - 1;
-        setScroll(tops[i] + at.within * heights[i] - scroller.clientHeight / 3, scroller.scrollLeft, 'jump');
-      } else goToPage(at.page, at.within, 'jump');
+      if ((hit || pdfHighlight(m.target)) && at.within > 0) goToText(at.page, at.within, 'jump');
+      else goToPage(at.page, at.within, 'jump');
       break;
     }
     case 'fraction': {
@@ -1016,6 +1364,12 @@ addEventListener('message', (e: MessageEvent<ToFrame>) => {
         moveReason = reason;
       }
       break;
+    case 'annotations':
+      setHighlights(m.marks);
+      break;
+    case 'deselect':
+      document.getSelection()?.removeAllRanges();
+      break;
     case 'ink':
       receiveInk(m.pages);
       break;
@@ -1024,7 +1378,7 @@ addEventListener('message', (e: MessageEvent<ToFrame>) => {
       if (!tool) {
         cancelStroke();
         panning = null;
-      }
+      } else document.getSelection()?.removeAllRanges(); // the pen writes instead of selecting
       scroller.classList.toggle('writing', !!tool);
       scroller.classList.toggle('erasing', tool?.tool === 'eraser');
       break;

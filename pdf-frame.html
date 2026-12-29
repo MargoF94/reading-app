@@ -49,7 +49,9 @@
       }
       .page canvas,
       .page svg,
-      .page .marks {
+      .page .marks,
+      .page .hls,
+      .page .hl {
         position: absolute;
         inset: 0;
         width: 100%;
@@ -64,7 +66,7 @@
         font: 600 1.1rem system-ui, sans-serif;
         color: #b9bcc0;
       }
-      .page canvas + .num {
+      .page canvas ~ .num {
         display: none;
       }
       .marker {
@@ -76,6 +78,96 @@
         background: rgb(255 200 0 / 0.38);
         mix-blend-mode: multiply;
         border-radius: 2px;
+      }
+      /* Highlights: each one's boxes drawn solid inside it, so where lines touch it isn't darker. */
+      .hls {
+        mix-blend-mode: multiply;
+      }
+      .hl span {
+        position: absolute;
+        border-radius: 2px;
+      }
+
+      /* The page's words, invisible over its drawing, to select (PDF.js's text layer, from its viewer's styles). */
+      .textLayer {
+        color-scheme: only light;
+        position: absolute;
+        left: 0;
+        top: 0;
+        text-align: initial;
+        overflow: clip;
+        opacity: 1;
+        line-height: 1;
+        letter-spacing: normal;
+        word-spacing: normal;
+        -webkit-text-size-adjust: none;
+        text-size-adjust: none;
+        forced-color-adjust: none;
+        transform-origin: 0 0;
+        caret-color: transparent;
+        z-index: 0;
+        --min-font-size: 1;
+        --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+        --min-font-size-inv: calc(1 / var(--min-font-size));
+      }
+      .textLayer span,
+      .textLayer br {
+        color: transparent;
+        position: absolute;
+        white-space: pre;
+        cursor: text;
+        transform-origin: 0% 0%;
+        -webkit-user-select: text;
+        user-select: text;
+        -webkit-touch-callout: default;
+      }
+      .textLayer > :not(.markedContent),
+      .textLayer .markedContent span:not(.markedContent) {
+        z-index: 1;
+        --font-height: 0;
+        font-size: calc(var(--text-scale-factor) * var(--font-height));
+        --scale-x: 1;
+        --rotate: 0deg;
+        transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+      }
+      .textLayer .markedContent {
+        display: contents;
+      }
+      .textLayer ::selection {
+        background: rgb(0 110 255 / 0.28);
+        color: transparent;
+      }
+      .textLayer br::selection {
+        background: transparent;
+      }
+      .textLayer .endOfContent {
+        display: block;
+        position: absolute;
+        inset: 100% 0 0;
+        z-index: 0;
+        cursor: default;
+        -webkit-user-select: none;
+        user-select: none;
+      }
+      .textLayer.selecting .endOfContent {
+        top: 0;
+      }
+      .textLayer[data-main-rotation='90'] {
+        transform: rotate(90deg) translateY(-100%);
+      }
+      .textLayer[data-main-rotation='180'] {
+        transform: rotate(180deg) translate(-100%, -100%);
+      }
+      .textLayer[data-main-rotation='270'] {
+        transform: rotate(270deg) translateX(-100%);
+      }
+      /* Writing on the pages: the pen writes, it doesn't select. */
+      #scroller.writing .textLayer {
+        pointer-events: none;
+      }
+      #scroller.writing .textLayer span {
+        -webkit-user-select: none;
+        user-select: none;
       }
     </style>
   </head>

@@ -21,7 +21,7 @@
     onclose,
   }: {
     initialTab?: 'chapters' | 'quotes' | 'search';
-    /** A PDF: its pages to go to, and no quotes (they're saved from selected text). */
+    /** A PDF: its pages to go to (and a page number to go to). */
     pdf?: boolean;
     pages?: number;
     toc: TocEntry[];
@@ -40,16 +40,14 @@
   // svelte-ignore state_referenced_locally
   type Tab = 'chapters' | 'bookmarks' | 'quotes' | 'search';
   // svelte-ignore state_referenced_locally
-  let tab = $state<Tab>(initialTab === 'quotes' ? (pdf ? 'chapters' : 'quotes') : searched ? 'search' : initialTab);
+  let tab = $state<Tab>(initialTab === 'quotes' ? 'quotes' : searched ? 'search' : initialTab);
   // svelte-ignore state_referenced_locally
-  const TABS: [Tab, string][] = (
-    [
-      ['chapters', pdf ? 'Pages' : 'Chapters'],
-      ['bookmarks', 'Bookmarks'],
-      ['quotes', 'Quotes'],
-      ['search', 'Search'],
-    ] as [Tab, string][]
-  ).filter(([t]) => !(pdf && t === 'quotes'));
+  const TABS: [Tab, string][] = [
+    ['chapters', pdf ? 'Pages' : 'Chapters'],
+    ['bookmarks', 'Bookmarks'],
+    ['quotes', 'Quotes'],
+    ['search', 'Search'],
+  ];
   let pageNumber = $state<number | null>(null);
   function goToPage(e: Event) {
     e.preventDefault();

@@ -15,8 +15,9 @@ export const isPdf = (f: Pick<StoredFile, 'name' | 'type'>): boolean => /\.pdf$/
 export const pdfCfi = (page: number, within = 0): string => `pdf:${page}${within >= 0.01 ? `@${within.toFixed(2)}` : ''}`;
 
 export function pdfPlace(position: Pick<ReaderPosition, 'cfi' | 'fraction'> | undefined, pages: number): { page: number; within: number } {
-  // "#…" after it tells apart several targets on one page (contents entries "#3", search matches "#s7").
-  const m = position?.cfi.match(/^pdf:(\d+)(?:@([\d.]+))?(?:#\w+)?$/);
+  // "#…" after it tells apart several targets on one page (contents entries "#3", search matches
+  // "#s7") or says which text a highlight covers ("#h12:80-140", see pdfHighlightCfi).
+  const m = position?.cfi.match(/^pdf:(\d+)(?:@([\d.]+))?(?:#[\w:;-]+)?$/);
   if (m) {
     const page = Math.min(Math.max(1, Number(m[1])), pages);
     return { page, within: Math.min(Math.max(Number(m[2] ?? 0), 0), 0.99) };
@@ -26,6 +27,35 @@ export function pdfPlace(position: Pick<ReaderPosition, 'cfi' | 'fraction'> | un
   const at = f * pages;
   const page = Math.min(pages, Math.floor(at) + 1);
   return { page, within: Math.min(at - (page - 1), 0.99) };
+}
+
+/** Part of a highlight in a PDF: characters a–b of a page's text (pages counted from 1). */
+export interface PdfSpan {
+  page: number;
+  a: number;
+  b: number;
+}
+
+/**
+ * A highlighted passage's place: where it starts (as pdfCfi, `within` its first page), then "#h"
+ * and the text it covers on each page, e.g. "pdf:12@0.41#h12:812-1500;13:0-120".
+ */
+export const pdfHighlightCfi = (spans: PdfSpan[], within: number): string =>
+  `${pdfCfi(spans[0].page, within)}#h${spans.map((s) => `${s.page}:${s.a}-${s.b}`).join(';')}`;
+
+/** The text a highlight covers, from its place (null if it isn't a PDF highlight's). */
+export function pdfHighlight(cfi: string | undefined): PdfSpan[] | null {
+  const m = cfi?.match(/^pdf:\d+(?:@[\d.]+)?#h([\d:;-]+)$/);
+  if (!m) return null;
+  const out: PdfSpan[] = [];
+  for (const part of m[1].split(';')) {
+    const p = part.match(/^(\d+):(\d+)-(\d+)$/);
+    if (!p) return null;
+    const s = { page: Number(p[1]), a: Number(p[2]), b: Number(p[3]) };
+    if (s.page < 1 || s.b <= s.a) return null;
+    out.push(s);
+  }
+  return out.length ? out : null;
 }
 
 /** How far through the PDF a place is (0–1). */
