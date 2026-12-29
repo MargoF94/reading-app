@@ -26,6 +26,8 @@
     selectedWord,
     THEME_COLORS,
     type FromFrame,
+    type InkPageStrokes,
+    type InkTool,
     type LoggedPlace,
     type ReaderPrefs,
     type SearchHit,
@@ -39,21 +41,26 @@
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
   import { quoteText } from '../lib/quotes';
-  import type { Quote, ReaderBookmark, VocabWord } from '../lib/types';
+  import { INK_COLOR_NAMES, inkId, inkKey, MARKER_COLORS, MARKER_SIZE, PEN_COLORS, PEN_SIZES, withStrokes } from '../lib/ink';
+  import { isPdf } from '../lib/pdf';
+  import type { InkStroke, Quote, ReaderBookmark, VocabWord } from '../lib/types';
   import { debounce, newId, nowIso, today } from '../lib/util';
   import { formatDuration, timeLeft } from '../lib/readingTime';
   import type { ReadingTime } from '../lib/types';
 
-  // Full-screen EPUB reader. The book itself is shown by reader-frame.html (locked
-  // down so scripts inside books can't run); this page holds the controls, saves
-  // where you are and turns page turns into reading progress.
+  // Full-screen reader for EPUBs and PDFs. The book itself is shown by reader-frame.html
+  // (locked down so scripts inside books can't run), or a PDF by pdf-frame.html; this page
+  // holds the controls, saves where you are and turns page turns into reading progress.
   let { itemId, fileId }: { itemId: string; fileId: string } = $props();
 
   const PREFS_KEY = 'readerPrefs';
   const FRAME_URL = new URL('reader-frame.html', document.baseURI).href;
+  const PDF_FRAME_URL = new URL('pdf-frame.html', document.baseURI).href;
 
   const item = $derived(library.item(itemId));
   const stored = $derived(item?.files?.find((f) => f.id === fileId));
+  // A PDF: its pages as they are (no text settings), page numbers, and writing on the pages.
+  const pdf = $derived(!!stored && isPdf(stored));
 
   let frame: HTMLIFrameElement | undefined = $state();
   let phase = $state<'loading' | 'downloading' | 'opening' | 'reading' | 'error'>('loading');
@@ -147,7 +154,7 @@
         id: newId(),
         cfi: loc.pageCfi,
         fraction: loc.fraction,
-        chapter: loc.chapter,
+        chapter: pdf && loc.page ? [loc.chapter, `p. ${loc.page}`].filter(Boolean).join(' · ') : loc.chapter,
         excerpt: loc.excerpt,
         at: nowIso(),
       };
@@ -560,11 +567,21 @@
         phase = 'error';
         error = `Couldn’t open this file: ${m.message}`;
         break;
+      case 'ink-page':
+        saveInkPage(m.page, m.strokes);
+        break;
+      case 'ink-history':
+        inkHistory = { undo: m.undo, redo: m.redo };
+        break;
+      case 'zoom':
+        zoom = m.zoom;
+        break;
     }
   }
 
   function escape() {
-    if (shownQuote || shownWord) {
+    if (inking) inking = false;
+    else if (shownQuote || shownWord) {
       shownQuote = null;
       shownWord = null;
     } else if (sheet) sheet = null;
@@ -577,6 +594,7 @@
     activity();
     if ((e.target as HTMLElement)?.closest?.('input, textarea, select')) return;
     if (e.key === 'Escape') escape();
+    else if (inking && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') post({ type: e.shiftKey ? 'ink-redo' : 'ink-undo' });
     else if (!sheet && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) post({ type: 'turn', dir: e.key === 'ArrowLeft' ? 'left' : 'right' });
     else return;
     e.preventDefault();
@@ -593,12 +611,21 @@
     return () => clearInterval(t);
   });
 
-  const locationText = $derived(loc.location ? `Location ${loc.location.current.toLocaleString('en-US')} of ${loc.location.total.toLocaleString('en-US')}` : '');
+  const locationText = $derived(
+    pdf
+      ? loc.pages
+        ? `Page ${loc.page} of ${loc.pages}`
+        : ''
+      : loc.location
+        ? `Location ${loc.location.current.toLocaleString('en-US')} of ${loc.location.total.toLocaleString('en-US')}`
+        : '',
+  );
   const footerText = $derived.by(() => {
     switch (prefs.footer) {
       case 'location':
         return locationText;
       case 'page':
+        if (pdf) return locationText;
         return loc.pages ? `Page ${loc.page} of ${loc.pages} in chapter` : '';
       case 'chapter-time':
         return leftInChapter !== undefined ? `${formatDuration(leftInChapter)} left in chapter` : 'Learning reading speed';
@@ -620,7 +647,10 @@
     // Going somewhere yourself answers an offer to go to another device's place.
     if (elsewhere) answer();
     if (!lastCfi) return;
-    jumpBack = { cfi: lastCfi, label: loc.location ? loc.location.current.toLocaleString('en-US') : `${percent}%` };
+    jumpBack = {
+      cfi: lastCfi,
+      label: pdf && loc.page ? `p. ${loc.page}` : loc.location ? loc.location.current.toLocaleString('en-US') : `${percent}%`,
+    };
   }
   function goBack() {
     if (!jumpBack) return;
@@ -736,6 +766,103 @@
     }
   }
   const themeColorDefault = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')?.content ?? '';
+
+  // ---- writing on a PDF's pages ----
+  // The frame draws and sends each page's handwriting as it changes; it's saved with your
+  // library (so it syncs), and handwriting saved on another device is sent to the frame.
+
+  interface InkChoice {
+    tool: InkTool['tool'];
+    pen: string;
+    penSize: keyof typeof PEN_SIZES;
+    marker: string;
+  }
+  const INK_KEY = 'inkTools';
+  function loadInk(): InkChoice {
+    const d: InkChoice = { tool: 'pen', pen: PEN_COLORS[0], penSize: 'medium', marker: MARKER_COLORS[0] };
+    try {
+      const v = JSON.parse(localStorage.getItem(INK_KEY) ?? 'null') as Partial<InkChoice> | null;
+      return {
+        tool: v?.tool === 'marker' || v?.tool === 'eraser' ? v.tool : 'pen',
+        pen: PEN_COLORS.includes(v?.pen ?? '') ? v!.pen! : d.pen,
+        penSize: v?.penSize && v.penSize in PEN_SIZES ? v.penSize : d.penSize,
+        marker: MARKER_COLORS.includes(v?.marker ?? '') ? v!.marker! : d.marker,
+      };
+    } catch {
+      return d;
+    }
+  }
+  let ink = $state<InkChoice>(loadInk());
+  let inking = $state(false); // the writing tools are out
+  let inkHistory = $state({ undo: false, redo: false });
+  let zoom = $state(1);
+  const inkTool = $derived<InkTool>(
+    ink.tool === 'pen'
+      ? { tool: 'pen', color: ink.pen, size: PEN_SIZES[ink.penSize] }
+      : ink.tool === 'marker'
+        ? { tool: 'marker', color: ink.marker, size: MARKER_SIZE }
+        : { tool: 'eraser', color: '', size: 0 },
+  );
+  function setInk(patch: Partial<InkChoice>) {
+    ink = { ...ink, ...patch };
+    try {
+      localStorage.setItem(INK_KEY, JSON.stringify(ink));
+    } catch {
+      // Not remembered (private browsing): fine.
+    }
+  }
+  function startInking() {
+    inking = true;
+    controls = false;
+    sheet = null;
+  }
+  function setZoom(z: number) {
+    zoom = z;
+    post({ type: 'zoom', zoom: z });
+  }
+
+  $effect(() => {
+    if (phase !== 'reading' || !pdf) return;
+    post({ type: 'ink-mode', tool: inking ? { ...inkTool } : null });
+  });
+
+  // While the tools are out, messages show at the top of the screen instead of over them.
+  $effect(() => {
+    if (!inking) return;
+    const root = document.documentElement;
+    root.classList.add('inking');
+    return () => root.classList.remove('inking');
+  });
+
+  // Each page's handwriting as the frame has it: what changes in the library (from another
+  // device) is sent to it; what it sends is saved.
+  const frameInk = new Map<number, string>();
+  $effect(() => {
+    if (phase !== 'reading' || !pdf) return;
+    const saved = library.inkFor(fileId);
+    const changed: InkPageStrokes[] = [];
+    for (const [page, rec] of saved) {
+      const key = inkKey(rec.strokes);
+      if (frameInk.get(page) === key) continue;
+      frameInk.set(page, key);
+      changed.push({ page, strokes: $state.snapshot(rec.strokes) as InkStroke[] });
+    }
+    for (const [page, key] of frameInk) {
+      if (saved.has(page) || key === '') continue;
+      frameInk.set(page, '');
+      changed.push({ page, strokes: [] });
+    }
+    if (changed.length) post({ type: 'ink', pages: changed });
+  });
+
+  function saveInkPage(page: number, strokes: InkStroke[]) {
+    frameInk.set(page, inkKey(strokes));
+    const existing = library.data.ink.find((p) => p.id === inkId(fileId, page));
+    void library.saveInk(withStrokes(existing, { itemId, fileId, page }, strokes, nowIso()));
+    activity();
+    // On a phone, uploaded when you stop for a minute or close the book (as with page turns).
+    uploadWhenPaused();
+  }
 
   // ---- start ----
 
@@ -870,12 +997,13 @@
   class:col={!!wideLayout}
   class:details-right={wideLayout === 'details-right'}
   class:details-sides={wideLayout === 'details-sides'}
+  class:pdf
   style:--rbg={prefsKnown ? colors.bg : undefined}
   style:--rfg={prefsKnown ? colors.fg : undefined}
   role="application"
   aria-label="Reader: {item?.title ?? 'book'}"
 >
-  <iframe bind:this={frame} src={FRAME_URL} title={item?.title ?? 'Book'} class:hidden={phase !== 'reading'}></iframe>
+  <iframe bind:this={frame} src={pdf ? PDF_FRAME_URL : FRAME_URL} title={item?.title ?? 'Book'} class:hidden={phase !== 'reading'}></iframe>
 
   {#if wideLayout === 'details-right'}
     <div class="pane pane-all">{@render details('all')}</div>
@@ -969,10 +1097,77 @@
       {/if}
       <button type="button" class="btn ghost icon small" aria-label="Clear selection" onclick={clearSelection}><Icon name="close" size={16} /></button>
     </div>
+  {:else if phase === 'reading' && inking}
+    <div class="ink-bar" role="toolbar" aria-label="Write on the pages">
+      <div class="ink-row">
+        <div class="ink-tools" role="radiogroup" aria-label="Tool">
+          {#each [['pen', 'Pen'], ['marker', 'Highlighter'], ['eraser', 'Eraser']] as const as [t, label] (t)}
+            <button
+              type="button"
+              role="radio"
+              class="btn ghost icon"
+              class:on={ink.tool === t}
+              aria-checked={ink.tool === t}
+              aria-label={label}
+              title={label}
+              onclick={() => setInk({ tool: t })}><Icon name={t} size={21} /></button
+            >
+          {/each}
+        </div>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost icon" aria-label="Undo" title="Undo" disabled={!inkHistory.undo} onclick={() => post({ type: 'ink-undo' })}>
+          <Icon name="undo" size={20} />
+        </button>
+        <button type="button" class="btn ghost icon" aria-label="Redo" title="Redo" disabled={!inkHistory.redo} onclick={() => post({ type: 'ink-redo' })}>
+          <Icon name="redo" size={20} />
+        </button>
+        <button type="button" class="btn primary small" onclick={() => (inking = false)}>Done</button>
+      </div>
+      {#if ink.tool !== 'eraser'}
+        <div class="ink-row">
+          <div class="swatches" role="radiogroup" aria-label="Colour">
+            {#each ink.tool === 'pen' ? PEN_COLORS : MARKER_COLORS as c (c)}
+              {@const on = (ink.tool === 'pen' ? ink.pen : ink.marker) === c}
+              <button
+                type="button"
+                role="radio"
+                class="swatch"
+                class:on
+                aria-checked={on}
+                aria-label={INK_COLOR_NAMES[c] ?? c}
+                title={INK_COLOR_NAMES[c]}
+                style:--c={c}
+                onclick={() => setInk(ink.tool === 'pen' ? { pen: c } : { marker: c })}
+              ></button>
+            {/each}
+          </div>
+          {#if ink.tool === 'pen'}
+            <span class="spacer"></span>
+            <div class="sizes" role="radiogroup" aria-label="Pen size">
+              {#each [['fine', 'Fine', 3], ['medium', 'Medium', 5], ['bold', 'Bold', 8]] as const as [z, label, px] (z)}
+                <button
+                  type="button"
+                  role="radio"
+                  class="size"
+                  class:on={ink.penSize === z}
+                  aria-checked={ink.penSize === z}
+                  aria-label={label}
+                  title={label}
+                  onclick={() => setInk({ penSize: z })}><span style:width="{px}px" style:height="{px}px"></span></button
+                >
+              {/each}
+            </div>
+          {/if}
+        </div>
+      {/if}
+      <p class="ink-hint small muted">
+        {ink.tool === 'eraser' ? 'Rub over a line to erase it.' : 'Write with a finger, a pen or the mouse.'} Two fingers move and zoom.
+      </p>
+    </div>
   {:else if phase === 'reading' && !controls && !sheet}
-    <div class="clock" aria-hidden="true">{clockText}</div>
+    <div class="clock" aria-hidden="true"><span>{clockText}</span></div>
     <div class="status-line">
-      <button type="button" class="corner" onclick={cycleFooter} aria-label="Reading info: {footerText || 'hidden'}. Tap to change.">
+      <button type="button" class="corner" class:blank={!footerText} onclick={cycleFooter} aria-label="Reading info: {footerText || 'hidden'}. Tap to change.">
         {footerText || '\u00a0'}
       </button>
       <span class="right" aria-hidden="true">{percent}%</span>
@@ -999,6 +1194,11 @@
       {/if}
       <span class="spacer"></span>
       {#if phase === 'reading'}
+        {#if pdf}
+          <button type="button" class="btn ghost icon" aria-label="Write on the pages" title="Write on the pages" onclick={startInking}>
+            <Icon name="pen" size={22} />
+          </button>
+        {/if}
         <button type="button" class="btn ghost icon" aria-label="Search in book" onclick={() => { contentsTab = 'search'; sheet = 'contents'; }}>
           <Icon name="search" size={22} />
         </button>
@@ -1050,18 +1250,28 @@
         }}
       />
       <div class="row nav small">
-        <button type="button" class="btn ghost small" disabled={chapterIndex <= 0} onclick={() => go(toc[chapterIndex - 1].href)}>
-          ‹ Previous chapter
-        </button>
-        <span class="mid"></span>
-        <button
-          type="button"
-          class="btn ghost small"
-          disabled={chapterIndex < 0 || chapterIndex >= toc.length - 1}
-          onclick={() => go(toc[chapterIndex + 1].href)}
-        >
-          Next chapter ›
-        </button>
+        {#if pdf && !toc.length}
+          <button type="button" class="btn ghost small" disabled={(loc.page ?? 1) <= 1} onclick={() => post({ type: 'turn', dir: 'prev' })}>
+            ‹ Previous page
+          </button>
+          <span class="mid"></span>
+          <button type="button" class="btn ghost small" disabled={!!loc.pages && loc.page === loc.pages} onclick={() => post({ type: 'turn', dir: 'next' })}>
+            Next page ›
+          </button>
+        {:else}
+          <button type="button" class="btn ghost small" disabled={chapterIndex <= 0} onclick={() => go(toc[chapterIndex - 1].href)}>
+            ‹ Previous chapter
+          </button>
+          <span class="mid"></span>
+          <button
+            type="button"
+            class="btn ghost small"
+            disabled={chapterIndex < 0 || chapterIndex >= toc.length - 1}
+            onclick={() => go(toc[chapterIndex + 1].href)}
+          >
+            Next chapter ›
+          </button>
+        {/if}
       </div>
     </footer>
   {/if}
@@ -1069,6 +1279,9 @@
   {#if sheet === 'settings'}
     <ReaderSettings
       {prefs}
+      {pdf}
+      {zoom}
+      onzoom={setZoom}
       wide={winWidth >= WIDE_MIN_WIDTH}
       lang={bookLang}
       customFontName={customFont?.name}
@@ -1098,6 +1311,8 @@
   {:else if sheet === 'contents'}
     <ReaderContents
       initialTab={contentsTab}
+      {pdf}
+      pages={loc.pages}
       {toc}
       current={loc.chapterHref}
       {bookmarks}
@@ -1176,12 +1391,17 @@
   }
 
   /* The floating card at the bottom (on wide screens), in the middle of the column. */
-  .reader.col .bottom {
+  .reader.col .bottom,
+  .reader.col .ink-bar {
     left: calc(var(--col-l) + var(--col-w) / 2);
     right: auto;
     translate: -50% 0;
     width: calc(var(--col-w) - 1.5rem);
     box-sizing: border-box;
+  }
+
+  .reader.col .ink-bar {
+    width: min(420px, calc(var(--col-w) - 1.5rem));
   }
 
   .reader.col .select-bar,
@@ -1302,6 +1522,41 @@
     opacity: 0.85;
   }
 
+  /* A PDF's pages fill the screen, so the corners sit on small patches of the page colour. */
+  .reader.pdf .clock {
+    opacity: 1;
+  }
+
+  .reader.pdf .clock span {
+    padding: 0.1rem 0.55rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--rbg) 82%, transparent);
+  }
+
+  .reader.pdf .clock,
+  .reader.pdf .status-line .corner,
+  .reader.pdf .status-line .right {
+    color: color-mix(in srgb, var(--rfg) 80%, transparent);
+  }
+
+  .reader.pdf .status-line .corner,
+  .reader.pdf .status-line .right {
+    min-width: 0;
+    padding: 0.2rem 0.6rem;
+    border-radius: 999px;
+    background: color-mix(in srgb, var(--rbg) 82%, transparent);
+    opacity: 1;
+  }
+
+  .reader.pdf .status-line .corner.blank {
+    background: none;
+    min-width: 6rem;
+  }
+
+  .reader.pdf .status-line {
+    padding: 0 0.9rem;
+  }
+
   .bar-row {
     display: flex;
     align-items: center;
@@ -1397,6 +1652,98 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     box-shadow: var(--shadow);
+  }
+
+  .ink-bar {
+    position: absolute;
+    left: 0.6rem;
+    right: 0.6rem;
+    bottom: calc(env(safe-area-inset-bottom) + 0.6rem);
+    z-index: 2;
+    display: flex;
+    flex-direction: column;
+    gap: 0.3rem;
+    padding: 0.4rem 0.5rem 0.35rem;
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    box-shadow: var(--shadow);
+  }
+
+  @media (min-width: 700px) {
+    .ink-bar {
+      left: 50%;
+      right: auto;
+      width: 420px;
+      translate: -50% 0;
+    }
+  }
+
+  .ink-row {
+    display: flex;
+    align-items: center;
+    gap: 0.25rem;
+  }
+
+  .ink-tools {
+    display: flex;
+    gap: 0.15rem;
+  }
+
+  .ink-tools .on {
+    background: var(--surface-2);
+    color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--border);
+  }
+
+  .swatches,
+  .sizes {
+    display: flex;
+    gap: 0.35rem;
+    padding: 0 0.2rem;
+  }
+
+  .swatch {
+    width: 30px;
+    height: 30px;
+    padding: 0;
+    border-radius: 50%;
+    border: 2px solid var(--surface);
+    background: var(--c);
+    /* A clear ring, so the black ink still shows on a dark toolbar. */
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 40%, transparent);
+    cursor: pointer;
+  }
+
+  .swatch.on {
+    box-shadow: 0 0 0 2px var(--accent);
+  }
+
+  .size {
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border-radius: 8px;
+    border: 1px solid transparent;
+    background: none;
+    cursor: pointer;
+  }
+
+  .size span {
+    border-radius: 50%;
+    background: currentColor;
+  }
+
+  .size.on {
+    border-color: var(--accent);
+  }
+
+  .ink-hint {
+    margin: 0 0.2rem;
+    font-size: 0.75rem;
   }
 
   .elsewhere {

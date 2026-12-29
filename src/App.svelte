@@ -569,4 +569,10 @@
       padding-bottom: 7rem;
     }
   }
+
+  /* The writing tools on a PDF's pages sit at the bottom: messages go to the top. */
+  :global(html.inking) .toasts {
+    top: calc(env(safe-area-inset-top) + 0.75rem);
+    bottom: auto;
+  }
 </style>

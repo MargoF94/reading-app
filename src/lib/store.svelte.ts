@@ -37,6 +37,7 @@ import type {
   Place,
   Timeline,
   StoredFile,
+  InkPage,
 } from './types';
 import { collator, newId, normalize, nowIso, today } from './util';
 
@@ -97,6 +98,18 @@ class Library {
 
   /** Timelines (events in order, for series and books), by name. */
   timelines = $derived(this.data.timelines.filter((t) => !t.deleted).sort((a, b) => collator.compare(a.name, b.name)));
+
+  /** Handwriting on PDF pages, by file and then by page. */
+  inkByFile = $derived.by(() => {
+    const out = new Map<string, Map<number, InkPage>>();
+    for (const p of this.data.ink) {
+      if (p.deleted) continue;
+      let pages = out.get(p.fileId);
+      if (!pages) out.set(p.fileId, (pages = new Map()));
+      pages.set(p.page, p);
+    }
+    return out;
+  });
 
   /** Places (countries, kingdoms, castles…), by name. */
   places = $derived(this.data.places.filter((p) => !p.deleted).sort((a, b) => collator.compare(a.name, b.name)));
@@ -298,6 +311,7 @@ class Library {
     await this.remove('quotes', this.quotesFor(item.id));
     await this.remove('readingTime', this.timeFor(item.id));
     await this.remove('schedule', this.schedule.filter((s) => s.itemId === item.id));
+    await this.removeInk(this.data.ink.filter((p) => p.itemId === item.id && !p.deleted));
     // Timelines keep its events, without the book.
     const timelines = timelinesWithout(this.timelines, { itemId: item.id });
     if (timelines.length) await this.put('timelines', timelines);
@@ -523,6 +537,23 @@ class Library {
     if (timelines.length) await this.put('timelines', timelines);
     await this.remove('places', [p]);
     for (const img of p.images ?? []) await discardCover(img.url);
+  }
+
+  // ---- handwriting on PDF pages --------------------------------------------------
+
+  inkFor(fileId: string): Map<number, InkPage> {
+    return this.inkByFile.get(fileId) ?? new Map();
+  }
+
+  /** Saves a page's handwriting; a page with none left is removed (and syncs as removed). */
+  async saveInk(page: InkPage): Promise<void> {
+    if (page.strokes.length) await this.put('ink', [page]);
+    else await this.removeInk([page]);
+  }
+
+  /** Removes pages' handwriting; what's kept to sync the removal leaves the strokes out. */
+  async removeInk(pages: InkPage[]): Promise<void> {
+    if (pages.length) await this.remove('ink', pages.map((p) => ({ ...p, strokes: [] })));
   }
 
   // ---- timelines --------------------------------------------------------------

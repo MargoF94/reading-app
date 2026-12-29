@@ -3,8 +3,12 @@
   import Icon from '../Icon.svelte';
 
   // Text size, colours, font, line spacing, side margins and layout. Changes show at once.
+  // A PDF's pages are as the PDF has them: it gets zoom, colours and the wide-screen layouts.
   let {
     prefs,
+    pdf = false,
+    zoom = 1,
+    onzoom,
     wide = false,
     lang,
     customFontName = undefined,
@@ -14,6 +18,9 @@
     onclose,
   }: {
     prefs: ReaderPrefs;
+    pdf?: boolean;
+    zoom?: number;
+    onzoom?: (zoom: number) => void;
     /** A wide screen: offers the layouts with the book's details beside it. */
     wide?: boolean;
     lang?: string;
@@ -37,6 +44,13 @@
   }
   const atMin = (key: keyof typeof PREF_LIMITS) => prefs[key] <= PREF_LIMITS[key].min;
   const atMax = (key: keyof typeof PREF_LIMITS) => prefs[key] >= PREF_LIMITS[key].max;
+
+  // A PDF's zoom: 100% fits the page to the width (up to a comfortable size).
+  const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 2.5, 3, 4, 5];
+  const zoomStep = (dir: -1 | 1) => {
+    const next = dir > 0 ? ZOOMS.find((z) => z > zoom + 0.01) : [...ZOOMS].reverse().find((z) => z < zoom - 0.01);
+    if (next) onzoom?.(next);
+  };
 
   const THEMES = [
     ['white', 'White'],
@@ -72,6 +86,25 @@
     <button type="button" class="btn ghost icon" aria-label="Close settings" onclick={onclose}><Icon name="close" /></button>
   </div>
 
+  {#if pdf}
+    <div class="slider">
+      <label class="lab" for="rs-zoom">Zoom <span class="val">{Math.round(zoom * 100)}%</span></label>
+      <div class="track">
+        <button type="button" class="step" aria-label="Zoom out" disabled={zoom <= ZOOMS[0]} onclick={() => zoomStep(-1)}><Icon name="minus" size={18} /></button>
+        <input
+          id="rs-zoom"
+          type="range"
+          min="50"
+          max="500"
+          step="5"
+          value={Math.round(zoom * 100)}
+          oninput={(e) => onzoom?.(num(e) / 100)}
+        />
+        <button type="button" class="step" aria-label="Zoom in" disabled={zoom >= ZOOMS.at(-1)!} onclick={() => zoomStep(1)}><Icon name="plus" size={18} /></button>
+      </div>
+      <p class="small muted pdf-note">Or pinch the page. The pages’ own text and pictures stay as the PDF has them.</p>
+    </div>
+  {:else}
   <div class="grid">
     <div class="slider">
       <label class="lab" for="rs-size">Text size <span class="val">{prefs.fontSize}%</span></label>
@@ -114,8 +147,9 @@
       </div>
     </div>
   </div>
+  {/if}
 
-  <div class="lab">Theme</div>
+  <div class="lab">{pdf ? 'Around the pages' : 'Theme'}</div>
   <div class="themes" role="radiogroup" aria-label="Theme">
     {#each THEMES as [t, label] (t)}
       <button
@@ -130,6 +164,7 @@
     {/each}
   </div>
 
+  {#if !pdf}
   <div class="lab">Font</div>
   <div class="seg fonts" role="radiogroup" aria-label="Font">
     {#each FONTS as [f, label] (f)}
@@ -176,6 +211,7 @@
       <button type="button" role="radio" aria-checked={prefs.layout === l} class:on={prefs.layout === l} onclick={() => set('layout', l)}>{label}</button>
     {/each}
   </div>
+  {/if}
 
   {#if wide}
     <div class="lab">On wide screens</div>
@@ -202,7 +238,7 @@
     </div>
   {/if}
 
-  {#if isJapanese(lang)}
+  {#if !pdf && isJapanese(lang)}
     <div class="lab">Japanese text</div>
     <div class="seg" role="radiogroup" aria-label="Japanese text direction">
       {#each WRITING as [w, label] (w)}
@@ -218,6 +254,10 @@
 </div>
 
 <style>
+  .pdf-note {
+    margin: 0.3rem 0 0;
+  }
+
   .sheet {
     position: absolute;
     left: 0;

@@ -1,0 +1,1043 @@
+// Runs inside pdf-frame.html: shows a PDF's pages one under another with PDF.js, and lets you
+// write on them. It talks to the reader page (its parent) with the same messages as the EPUB
+// frame, so the reader saves your place, reading time and progress the same way. Handwriting is
+// kept by the reader (with your library); this frame draws it and sends what you write.
+import { addPoint, INK_WIDTH, inkKey, packPoints, strokePath, touches, unpackPoints, type InkPoint } from '../lib/ink';
+import { openPdf, pdfCfi, pdfFraction, pdfOutline, pdfPlace, type PdfHeading, type PDFDocumentProxy } from '../lib/pdf';
+import { THEME_COLORS, type FromFrame, type InkTool, type ReaderPrefs, type SearchHit, type StartPlace, type ToFrame } from '../lib/reader';
+import type { InkStroke } from '../lib/types';
+
+const post = (m: FromFrame) => parent.postMessage(m, location.origin);
+
+const scroller = document.getElementById('scroller') as HTMLDivElement;
+const pagesEl = document.getElementById('pages') as HTMLDivElement;
+const SVG = 'http://www.w3.org/2000/svg';
+
+const GAP = 12; // between pages (px)
+const PAD = 12; // above the first page and below the last
+const SIDE = 8; // at least this either side of the pages
+const FIT_MAX = 920; // widest a page is shown when it fits the width
+const MIN_ZOOM = 0.5;
+const MAX_ZOOM = 5;
+// iPhones refuse to draw canvases bigger than this; past it, pages are drawn a little softer.
+const MAX_SIDE = 4096;
+const MAX_AREA = 12_000_000;
+
+interface PageView {
+  n: number; // counted from 1
+  w: number; // size in PDF points (turned as the PDF shows it)
+  h: number;
+  el: HTMLDivElement;
+  canvas: HTMLCanvasElement | null;
+  drawnAt: number; // the page width the canvas was drawn for (0 = not drawn)
+  svg: SVGSVGElement | null;
+  strokes: InkStroke[];
+  inkShown: boolean; // the svg shows `strokes`
+  marks: HTMLDivElement | null; // search matches
+}
+
+let pdf: PDFDocumentProxy | null = null;
+let pages: PageView[] = [];
+let zoom = 1;
+let width = 0; // every page's width on screen now (px)
+let outerWidth = 0;
+let tops: number[] = [];
+let heights: number[] = [];
+let headings: (PdfHeading & { href: string })[] = [];
+let bookmarks: string[] = [];
+let tool: InkTool | null = null;
+let shown = false; // opened at its first place: moves from now on are yours
+
+// ---- layout ----
+
+const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
+const ratioOf = (p: PageView) => p.h / p.w;
+
+function layout() {
+  const fit = Math.max(120, Math.min(scroller.clientWidth - 2 * SIDE, FIT_MAX));
+  width = Math.round(fit * zoom);
+  outerWidth = Math.max(scroller.clientWidth, width + 2 * SIDE);
+  const left = Math.round((outerWidth - width) / 2);
+  let y = PAD;
+  for (const p of pages) {
+    const h = Math.max(1, Math.round(width * ratioOf(p)));
+    tops[p.n - 1] = y;
+    heights[p.n - 1] = h;
+    const s = p.el.style;
+    s.left = `${left}px`;
+    s.top = `${y}px`;
+    s.width = `${width}px`;
+    s.height = `${h}px`;
+    y += h + GAP;
+  }
+  pagesEl.style.width = `${outerWidth}px`;
+  pagesEl.style.height = `${y - GAP + PAD}px`;
+}
+
+/** The page (index) at a height in the pages: the gap above a page counts as that page. */
+function pageAt(y: number): number {
+  let lo = 0;
+  let hi = pages.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi + 1) >> 1;
+    if (tops[mid] - GAP <= y) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo;
+}
+
+/** A point in the pages, as a page and where on it (0–1 across and down; outside in the gaps). */
+function placeAt(x: number, y: number) {
+  const i = pageAt(y);
+  return { i, u: (x - (outerWidth - width) / 2) / width, v: (y - tops[i]) / heights[i] };
+}
+
+/** Where you are: the page at the top of the screen and how far down it. */
+function topPlace() {
+  const i = pageAt(scroller.scrollTop);
+  return { page: i + 1, within: clamp((scroller.scrollTop - tops[i]) / heights[i], 0, 0.99) };
+}
+
+// ---- moving ----
+
+// Why the pages last moved: you scrolled or turned ("user"), went somewhere ("jump"), or the
+// same place was laid out again ("anchor": opening, zooming, a new window size). Only your own
+// moves are saved as your place.
+let moveReason: '' | 'user' | 'jump' | 'anchor' = '';
+let userInput = false; // a finger, pen, wheel or key is moving the pages
+let settle: ReturnType<typeof setTimeout> | undefined;
+
+function settled() {
+  clearTimeout(settle);
+  settle = setTimeout(() => {
+    report();
+    moveReason = '';
+    userInput = false;
+  }, 180);
+}
+
+function setScroll(top: number, left: number, reason: 'jump' | 'anchor', smooth = false) {
+  moveReason = reason;
+  if (smooth) scroller.scrollTo({ top, left, behavior: 'smooth' });
+  else {
+    scroller.scrollTop = top;
+    scroller.scrollLeft = left;
+  }
+  settled();
+  schedule();
+}
+
+function goToPage(page: number, within: number, reason: 'jump' | 'anchor', smooth = false) {
+  const i = clamp(page, 1, pages.length) - 1;
+  const top = within > 0 ? tops[i] + within * heights[i] : tops[i] - GAP / 2;
+  setScroll(top, scroller.scrollLeft, reason, smooth);
+}
+
+/** Lays the pages out again (new size or zoom), keeping the same place on screen. */
+function relayout(at = placeAt(scroller.scrollLeft + scroller.clientWidth / 2, scroller.scrollTop), f = { x: scroller.clientWidth / 2, y: 0 }) {
+  layout();
+  const x = (outerWidth - width) / 2 + at.u * width;
+  const y = tops[at.i] + at.v * heights[at.i];
+  setScroll(y - f.y, x - f.x, 'anchor');
+}
+
+function setZoom(z: number, at?: ReturnType<typeof placeAt>, f?: { x: number; y: number }) {
+  const next = clamp(z, MIN_ZOOM, MAX_ZOOM);
+  if (Math.abs(next - zoom) < 0.0005 && !at) return;
+  zoom = next;
+  relayout(at, f);
+  post({ type: 'zoom', zoom });
+}
+
+function turn(dir: 1 | -1) {
+  const { page, within } = topPlace();
+  if (dir > 0) goToPage(page + 1, 0, 'jump', true);
+  else goToPage(within > 0.02 ? page : page - 1, 0, 'jump', true);
+}
+
+scroller.addEventListener(
+  'scroll',
+  () => {
+    if (userInput && moveReason !== 'jump') moveReason = 'user';
+    schedule();
+    settled();
+  },
+  { passive: true },
+);
+
+// ---- telling the reader where you are ----
+
+function headingFor(page: number) {
+  let found: (typeof headings)[number] | undefined;
+  for (const h of headings) if (h.page <= page && (!found || h.page >= found.page)) found = h;
+  return found;
+}
+
+function report() {
+  if (!pages.length) return;
+  const { page, within } = topPlace();
+  const mid = pageAt(scroller.scrollTop + scroller.clientHeight / 2) + 1;
+  const end = scroller.scrollTop + scroller.clientHeight >= scroller.scrollHeight - 4;
+  const heading = headingFor(page);
+  const bookmark = bookmarks.find((b) => pdfPlace({ cfi: b, fraction: 0 }, pages.length).page === mid);
+  post({
+    type: 'relocate',
+    moved: shown && (moveReason === 'user' || moveReason === 'jump'),
+    fraction: end ? 1 : pdfFraction(page, within, pages.length),
+    cfi: pdfCfi(page, within),
+    chapter: heading?.label,
+    chapterHref: heading?.href,
+    page: mid,
+    pages: pages.length,
+    pageCfi: pdfCfi(mid),
+    excerpt: excerpts.get(mid),
+    bookmark,
+    end,
+  });
+  void excerptOf(mid);
+}
+
+// The start of a page's text, for bookmarks.
+const excerpts = new Map<number, string>();
+async function excerptOf(n: number) {
+  if (excerpts.has(n) || !pdf) return;
+  excerpts.set(n, '');
+  const t = await pageText(n).catch(() => null);
+  const text = t?.text.replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (text) excerpts.set(n, text);
+}
+
+// ---- drawing the pages ----
+
+let queued = false;
+function schedule() {
+  if (queued) return;
+  queued = true;
+  requestAnimationFrame(() => {
+    queued = false;
+    void pump();
+  });
+}
+
+function visibleRange(): [number, number] {
+  return [pageAt(scroller.scrollTop), pageAt(scroller.scrollTop + scroller.clientHeight)];
+}
+
+let pumping = false;
+async function pump() {
+  if (pumping || !pdf) return;
+  pumping = true;
+  try {
+    for (;;) {
+      const [a, b] = visibleRange();
+      // Pages far away give their memory back (iPhones have little for pictures).
+      for (const p of pages) if (p.canvas && (p.n - 1 < a - 3 || p.n - 1 > b + 3)) freeCanvas(p);
+      for (let i = Math.max(0, a - 2); i <= Math.min(pages.length - 1, b + 2); i++) {
+        showInk(pages[i]);
+        showMarks(pages[i]);
+      }
+      // The pages on screen first, then the ones either side.
+      const wanted: PageView[] = [];
+      for (let i = a; i <= b; i++) wanted.push(pages[i]);
+      if (a > 0) wanted.push(pages[a - 1]);
+      if (b < pages.length - 1) wanted.push(pages[b + 1]);
+      const next = wanted.find((p) => p.drawnAt !== width);
+      if (!next) break;
+      await drawPage(next);
+    }
+  } finally {
+    pumping = false;
+  }
+}
+
+async function drawPage(p: PageView) {
+  const doc = pdf;
+  if (!doc) return;
+  const cssWidth = width;
+  p.drawnAt = cssWidth; // not again at this size, even if it fails
+  try {
+    const page = await doc.getPage(p.n);
+    const dpr = Math.min(window.devicePixelRatio || 1, 3);
+    const scale = Math.min((cssWidth * dpr) / p.w, MAX_SIDE / p.w, MAX_SIDE / p.h, Math.sqrt(MAX_AREA / (p.w * p.h)));
+    const viewport = page.getViewport({ scale });
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.floor(viewport.width));
+    canvas.height = Math.max(1, Math.floor(viewport.height));
+    await page.render({ canvas, viewport }).promise;
+    if (doc !== pdf) return;
+    if (p.canvas) freeEl(p.canvas);
+    p.el.prepend(canvas);
+    p.canvas = canvas;
+  } catch (err) {
+    console.error(err);
+  }
+}
+
+function freeEl(c: HTMLCanvasElement) {
+  c.width = 0;
+  c.height = 0;
+  c.remove();
+}
+
+function freeCanvas(p: PageView) {
+  if (p.canvas) freeEl(p.canvas);
+  p.canvas = null;
+  p.drawnAt = 0;
+}
+
+// ---- handwriting ----
+
+const pathCache = new WeakMap<InkStroke, string>();
+const pointCache = new WeakMap<InkStroke, InkPoint[]>();
+const pointsOf = (s: InkStroke) => {
+  let pts = pointCache.get(s);
+  if (!pts) pointCache.set(s, (pts = unpackPoints(s.points)));
+  return pts;
+};
+
+function ensureSvg(p: PageView): SVGSVGElement {
+  if (!p.svg) {
+    const svg = document.createElementNS(SVG, 'svg');
+    svg.setAttribute('preserveAspectRatio', 'none');
+    p.el.append(svg);
+    p.svg = svg;
+  }
+  p.svg.setAttribute('viewBox', `0 0 ${INK_WIDTH} ${INK_WIDTH * ratioOf(p)}`);
+  return p.svg;
+}
+
+function pathEl(s: InkStroke, p: PageView): SVGPathElement {
+  let d = pathCache.get(s);
+  if (d === undefined) pathCache.set(s, (d = strokePath(s, pointsOf(s), ratioOf(p))));
+  const path = document.createElementNS(SVG, 'path');
+  path.setAttribute('d', d);
+  path.setAttribute('fill', s.color);
+  if (s.tool === 'marker') path.setAttribute('class', 'marker');
+  return path;
+}
+
+function showInk(p: PageView) {
+  if (p.inkShown) return;
+  p.inkShown = true;
+  if (!p.strokes.length && !p.svg) return;
+  ensureSvg(p).replaceChildren(...p.strokes.map((s) => pathEl(s, p)));
+}
+
+// What you've written and erased, to undo and redo (this time the book is open).
+interface Change {
+  page: number;
+  before: InkStroke[];
+  after: InkStroke[];
+}
+const undoStack: Change[] = [];
+const redoStack: Change[] = [];
+
+function postHistory() {
+  post({ type: 'ink-history', undo: undoStack.length > 0, redo: redoStack.length > 0 });
+}
+
+function setStrokes(p: PageView, strokes: InkStroke[]) {
+  p.strokes = strokes;
+  p.inkShown = false;
+  showInk(p);
+  post({ type: 'ink-page', page: p.n, strokes });
+}
+
+function commit(p: PageView, before: InkStroke[], after: InkStroke[]) {
+  undoStack.push({ page: p.n, before, after });
+  if (undoStack.length > 300) undoStack.shift();
+  redoStack.length = 0;
+  setStrokes(p, after);
+  postHistory();
+}
+
+function undo() {
+  const c = undoStack.pop();
+  if (!c) return;
+  redoStack.push(c);
+  setStrokes(pages[c.page - 1], c.before);
+  postHistory();
+}
+
+function redo() {
+  const c = redoStack.pop();
+  if (!c) return;
+  undoStack.push(c);
+  setStrokes(pages[c.page - 1], c.after);
+  postHistory();
+}
+
+/** Handwriting saved for these pages, from this device or another. */
+function receiveInk(list: { page: number; strokes: InkStroke[] }[]) {
+  let dropped = false;
+  for (const { page, strokes } of list) {
+    const p = pages[page - 1];
+    if (!p || inkKey(p.strokes) === inkKey(strokes)) continue;
+    p.strokes = strokes;
+    p.inkShown = false;
+    // Changed on another device: undoing here mustn't bring back what it replaced.
+    for (const stack of [undoStack, redoStack]) {
+      const keep = stack.filter((c) => c.page !== page);
+      if (keep.length !== stack.length) dropped = true;
+      stack.splice(0, stack.length, ...keep);
+    }
+  }
+  if (dropped) postHistory();
+  schedule();
+}
+
+// ---- touches, pens and the mouse ----
+
+interface Stroke {
+  p: PageView;
+  id: number;
+  rect: DOMRect;
+  points: InkPoint[];
+  stroke: InkStroke;
+  path: SVGPathElement;
+  minStep: number;
+}
+interface Erase {
+  p: PageView;
+  id: number;
+  rect: DOMRect;
+  before: InkStroke[];
+}
+let drawing: Stroke | null = null;
+let erasing: Erase | null = null;
+let panning: { id: number; x: number; y: number } | null = null;
+let tap: { id: number; x: number; y: number; t: number } | null = null;
+const touchIds = new Set<number>();
+let penDown = false;
+let penSeen = false; // a pen (Apple Pencil) has written here: fingers then move the page instead
+
+function pageOf(e: PointerEvent): PageView | null {
+  const el = (e.target as Element | null)?.closest?.<HTMLElement>('.page');
+  return el ? (pages[Number(el.dataset.n) - 1] ?? null) : null;
+}
+
+function onPos(rect: DOMRect, e: PointerEvent): InkPoint {
+  const pressure = e.pointerType === 'pen' ? clamp(e.pressure || 0.5, 0.05, 1) : 0.5;
+  return [(e.clientX - rect.left) / rect.width, (e.clientY - rect.top) / rect.height, pressure];
+}
+
+const coalesced = (e: PointerEvent) => (e.getCoalescedEvents?.().length ? e.getCoalescedEvents() : [e]);
+
+let drawQueued = false;
+function drawLive() {
+  if (drawQueued) return;
+  drawQueued = true;
+  requestAnimationFrame(() => {
+    drawQueued = false;
+    const d = drawing;
+    if (d) d.path.setAttribute('d', strokePath(d.stroke, d.points, ratioOf(d.p)));
+  });
+}
+
+function cancelStroke() {
+  drawing?.path.remove();
+  drawing = null;
+  if (erasing) {
+    erasing.p.strokes = erasing.before;
+    erasing.p.inkShown = false;
+    showInk(erasing.p);
+    erasing = null;
+  }
+}
+
+function finishStroke() {
+  const d = drawing;
+  drawing = null;
+  if (!d) return;
+  const stroke: InkStroke = { ...d.stroke, points: packPoints(d.points) };
+  pointCache.set(stroke, d.points);
+  commit(d.p, d.p.strokes, [...d.p.strokes, stroke]);
+}
+
+function eraseAt(e: PointerEvent) {
+  const er = erasing;
+  if (!er) return;
+  const [x, y] = onPos(er.rect, e);
+  const radius = 11 / er.rect.width;
+  const keep = er.p.strokes.filter((s) => !touches(s, pointsOf(s), x, y, radius, ratioOf(er.p)));
+  if (keep.length === er.p.strokes.length) return;
+  er.p.strokes = keep;
+  er.p.inkShown = false;
+  showInk(er.p);
+}
+
+function finishErase() {
+  const er = erasing;
+  erasing = null;
+  if (!er) return;
+  const after = er.p.strokes;
+  if (after.length === er.before.length) return;
+  er.p.strokes = er.before;
+  commit(er.p, er.before, after);
+}
+
+pagesEl.addEventListener('pointerdown', (e) => {
+  userInput = true;
+  if (e.pointerType === 'touch') touchIds.add(e.pointerId);
+  if (!tool) {
+    // Reading: a tap shows or hides the reader's controls.
+    tap = touchIds.size > 1 || (e.pointerType === 'mouse' && e.button !== 0) ? null : { id: e.pointerId, x: e.clientX, y: e.clientY, t: Date.now() };
+    return;
+  }
+  if (e.pointerType === 'pen') {
+    penSeen = true;
+    penDown = true;
+    panning = null;
+  }
+  if (e.pointerType === 'touch') {
+    // Two fingers zoom and move the pages (see the touch events below).
+    if (touchIds.size > 1) return cancelStroke();
+    if (penDown) return; // a hand resting on the screen while writing with a pen
+    if (penSeen) {
+      panning = { id: e.pointerId, x: e.clientX, y: e.clientY };
+      return;
+    }
+  }
+  if ((e.pointerType === 'mouse' && e.button !== 0) || drawing || erasing) return;
+  const p = pageOf(e);
+  if (!p) return;
+  e.preventDefault();
+  pagesEl.setPointerCapture?.(e.pointerId);
+  const rect = p.el.getBoundingClientRect();
+  if (tool.tool === 'eraser') {
+    erasing = { p, id: e.pointerId, rect, before: p.strokes };
+    eraseAt(e);
+    return;
+  }
+  const stroke: InkStroke = {
+    tool: tool.tool,
+    color: tool.color,
+    size: tool.size,
+    points: '',
+    ...(e.pointerType === 'pen' ? { pressure: true } : {}),
+  };
+  const path = pathEl({ ...stroke }, p);
+  ensureSvg(p).append(path);
+  drawing = { p, id: e.pointerId, rect, points: [onPos(rect, e)], stroke, path, minStep: 0.9 / rect.width };
+  drawLive();
+});
+
+pagesEl.addEventListener('pointermove', (e) => {
+  if (tap && e.pointerId === tap.id && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) > 10) tap = null;
+  if (panning && e.pointerId === panning.id) {
+    scroller.scrollLeft -= e.clientX - panning.x;
+    scroller.scrollTop -= e.clientY - panning.y;
+    panning.x = e.clientX;
+    panning.y = e.clientY;
+    return;
+  }
+  if (drawing && e.pointerId === drawing.id) {
+    const d = drawing;
+    let added = false;
+    for (const ce of coalesced(e)) added = addPoint(d.points, onPos(d.rect, ce), d.minStep) || added;
+    if (added) drawLive();
+  } else if (erasing && e.pointerId === erasing.id) for (const ce of coalesced(e)) eraseAt(ce);
+});
+
+function pointerEnd(e: PointerEvent) {
+  touchIds.delete(e.pointerId);
+  if (e.pointerType === 'pen') penDown = false;
+  if (panning?.id === e.pointerId) panning = null;
+  if (drawing?.id === e.pointerId) {
+    if (e.type === 'pointercancel') cancelStroke();
+    else finishStroke();
+  }
+  if (erasing?.id === e.pointerId) {
+    if (e.type === 'pointercancel') cancelStroke();
+    else finishErase();
+  }
+  if (tap?.id === e.pointerId) {
+    if (e.type === 'pointerup' && !tool && Date.now() - tap.t < 450) post({ type: 'tap' });
+    tap = null;
+  }
+}
+pagesEl.addEventListener('pointerup', pointerEnd);
+pagesEl.addEventListener('pointercancel', pointerEnd);
+pagesEl.addEventListener('lostpointercapture', (e) => {
+  if (drawing?.id === e.pointerId) finishStroke();
+  if (erasing?.id === e.pointerId) finishErase();
+});
+
+// Two fingers: zoom (pinch) and move the pages. While the fingers move, the pages are only
+// stretched; when they lift, they're laid out and drawn again at the new size.
+let pinch: {
+  d0: number;
+  f0: { x: number; y: number };
+  f: { x: number; y: number };
+  s: number;
+  at: ReturnType<typeof placeAt>;
+} | null = null;
+
+function midpoint(t: TouchList) {
+  const r = scroller.getBoundingClientRect();
+  return { x: (t[0].clientX + t[1].clientX) / 2 - r.left, y: (t[0].clientY + t[1].clientY) / 2 - r.top };
+}
+const spread = (t: TouchList) => Math.max(1, Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY));
+
+scroller.addEventListener(
+  'touchstart',
+  (e) => {
+    userInput = true;
+    if (e.touches.length !== 2 || !pages.length || pinch) return;
+    cancelStroke();
+    panning = null;
+    tap = null;
+    const f0 = midpoint(e.touches);
+    const c = { x: scroller.scrollLeft + f0.x, y: scroller.scrollTop + f0.y };
+    pinch = { d0: spread(e.touches), f0, f: f0, s: 1, at: placeAt(c.x, c.y) };
+    pagesEl.style.transformOrigin = `${c.x}px ${c.y}px`;
+    pagesEl.style.willChange = 'transform';
+  },
+  { passive: false },
+);
+
+scroller.addEventListener(
+  'touchmove',
+  (e) => {
+    if (!pinch) return;
+    if (e.cancelable) e.preventDefault();
+    if (e.touches.length < 2) return;
+    pinch.s = clamp((zoom * spread(e.touches)) / pinch.d0, MIN_ZOOM, MAX_ZOOM) / zoom;
+    pinch.f = midpoint(e.touches);
+    pagesEl.style.transform = `translate(${pinch.f.x - pinch.f0.x}px, ${pinch.f.y - pinch.f0.y}px) scale(${pinch.s})`;
+  },
+  { passive: false },
+);
+
+function touchEnd(e: TouchEvent) {
+  if (!pinch || e.touches.length >= 2) return;
+  const { s, f, at } = pinch;
+  pinch = null;
+  pagesEl.style.transform = '';
+  pagesEl.style.willChange = '';
+  setZoom(zoom * s, at, f);
+}
+scroller.addEventListener('touchend', touchEnd);
+scroller.addEventListener('touchcancel', touchEnd);
+
+// Pinching on a trackpad (or Ctrl + the wheel) zooms where the pointer is.
+scroller.addEventListener(
+  'wheel',
+  (e) => {
+    userInput = true;
+    if (!e.ctrlKey || !pages.length) return;
+    e.preventDefault();
+    const r = scroller.getBoundingClientRect();
+    const f = { x: e.clientX - r.left, y: e.clientY - r.top };
+    setZoom(zoom * Math.exp(-e.deltaY * 0.01), placeAt(scroller.scrollLeft + f.x, scroller.scrollTop + f.y), f);
+  },
+  { passive: false },
+);
+
+// Safari on a Mac pinches with its own gesture events.
+interface GestureEvent extends UIEvent {
+  scale: number;
+  clientX: number;
+  clientY: number;
+}
+let gesture: { z0: number; at: ReturnType<typeof placeAt>; f: { x: number; y: number } } | null = null;
+addEventListener('gesturestart', (ev) => {
+  const e = ev as GestureEvent;
+  e.preventDefault();
+  if (touchIds.size || pinch || !pages.length) return;
+  const r = scroller.getBoundingClientRect();
+  const f = { x: e.clientX - r.left, y: e.clientY - r.top };
+  gesture = { z0: zoom, at: placeAt(scroller.scrollLeft + f.x, scroller.scrollTop + f.y), f };
+});
+addEventListener('gesturechange', (ev) => {
+  const e = ev as GestureEvent;
+  e.preventDefault();
+  if (gesture) setZoom(gesture.z0 * e.scale, gesture.at, gesture.f);
+});
+addEventListener('gestureend', (e) => {
+  e.preventDefault();
+  gesture = null;
+});
+
+addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') {
+    post({ type: 'key', key: 'Escape' });
+    e.preventDefault();
+    return;
+  }
+  if (tool && (e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'z') {
+    if (e.shiftKey) redo();
+    else undo();
+    e.preventDefault();
+    return;
+  }
+  if (!pages.length) return;
+  const h = scroller.clientHeight;
+  userInput = true;
+  switch (e.key) {
+    case 'ArrowDown':
+      scroller.scrollBy({ top: 60 });
+      break;
+    case 'ArrowUp':
+      scroller.scrollBy({ top: -60 });
+      break;
+    case 'PageDown':
+    case ' ':
+      scroller.scrollBy({ top: e.shiftKey ? -h * 0.9 : h * 0.9, behavior: 'smooth' });
+      break;
+    case 'PageUp':
+      scroller.scrollBy({ top: -h * 0.9, behavior: 'smooth' });
+      break;
+    case 'ArrowRight':
+      turn(1);
+      break;
+    case 'ArrowLeft':
+      turn(-1);
+      break;
+    case 'Home':
+      goToPage(1, 0, 'jump');
+      break;
+    case 'End':
+      setScroll(scroller.scrollHeight, scroller.scrollLeft, 'jump');
+      break;
+    default:
+      userInput = false;
+      return;
+  }
+  e.preventDefault();
+});
+
+// ---- search ----
+
+interface PageText {
+  text: string;
+  items: { start: number; end: number; str: string; font: string; transform: number[]; width: number; height: number }[];
+  vp: { width: number; height: number; convertToViewportPoint: (x: number, y: number) => number[] };
+}
+const texts = new Map<number, Promise<PageText>>();
+
+function pageText(n: number): Promise<PageText> {
+  let t = texts.get(n);
+  if (!t) {
+    const doc = pdf!;
+    t = (async () => {
+      const page = await doc.getPage(n);
+      const content = await page.getTextContent();
+      let text = '';
+      const items: PageText['items'] = [];
+      for (const it of content.items) {
+        if (!('str' in it)) continue;
+        const start = text.length;
+        text += it.str;
+        const font = content.styles[it.fontName]?.fontFamily || 'sans-serif';
+        items.push({ start, end: text.length, str: it.str, font, transform: it.transform, width: it.width, height: it.height });
+        if (it.hasEOL) text += '\n';
+      }
+      return { text, items, vp: page.getViewport({ scale: 1 }) };
+    })();
+    texts.set(n, t);
+  }
+  return t;
+}
+
+/** The text without spaces or line breaks, lower case, with where each character came from. */
+function compact(text: string) {
+  let out = '';
+  const at: number[] = [];
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (/\s/.test(ch)) continue;
+    const low = ch.toLowerCase();
+    out += low.length === 1 ? low : ch;
+    at.push(i);
+  }
+  return { out, at };
+}
+
+// How far along a piece of text a character is, measured in a font like the PDF's (letters
+// differ in width, so counting them puts a highlight off by a letter or two on a long line).
+const measurer = document.createElement('canvas').getContext('2d');
+function along(str: string, font: string, i: number): number {
+  if (!measurer || i <= 0) return i <= 0 ? 0 : 1;
+  if (i >= str.length) return 1;
+  measurer.font = `100px ${font}`;
+  const whole = measurer.measureText(str).width;
+  return whole > 0 ? measurer.measureText(str.slice(0, i)).width / whole : i / str.length;
+}
+
+/** Boxes on the page (0–1 across and down) around characters start–end of its text. */
+function boxes(t: PageText, start: number, end: number) {
+  const out: { x: number; y: number; w: number; h: number }[] = [];
+  for (const it of t.items) {
+    if (it.end <= start || it.start >= end || it.end === it.start) continue;
+    const a = along(it.str, it.font, Math.max(start, it.start) - it.start);
+    const b = along(it.str, it.font, Math.min(end, it.end) - it.start);
+    const [, , , , e, f] = it.transform;
+    const h = it.height || Math.hypot(it.transform[2], it.transform[3]);
+    const p1 = t.vp.convertToViewportPoint(e + it.width * a, f - h * 0.22);
+    const p2 = t.vp.convertToViewportPoint(e + it.width * b, f + h * 0.9);
+    const x = Math.min(p1[0], p2[0]) / t.vp.width;
+    const y = Math.min(p1[1], p2[1]) / t.vp.height;
+    out.push({ x, y, w: Math.abs(p2[0] - p1[0]) / t.vp.width, h: Math.abs(p2[1] - p1[1]) / t.vp.height });
+  }
+  return out;
+}
+
+type Box = { x: number; y: number; w: number; h: number };
+const found = new Map<number, Box[]>(); // matches on each page
+const hitBoxes = new Map<number, { page: number; boxes: Box[] }>(); // each match, by its number
+let chosen: { page: number; boxes: Box[] } | null = null; // the match you went to
+let searchRun = 0;
+
+async function search(query: string) {
+  clearMarks();
+  hitBoxes.clear();
+  chosen = null;
+  const run = ++searchRun;
+  const q = compact(query).out;
+  let total = 0;
+  if (q && pdf) {
+    try {
+      for (let n = 1; n <= pages.length && total < 200; n++) {
+        const t = await pageText(n);
+        if (run !== searchRun) return;
+        const c = compact(t.text);
+        const hits: SearchHit[] = [];
+        for (let i = c.out.indexOf(q); i >= 0 && total + hits.length < 200; i = c.out.indexOf(q, i + q.length)) {
+          const start = c.at[i];
+          const end = c.at[i + q.length - 1] + 1;
+          const bx = boxes(t, start, end);
+          if (bx.length) found.set(n, [...(found.get(n) ?? []), ...bx]);
+          const k = total + hits.length;
+          hitBoxes.set(k, { page: n, boxes: bx });
+          const within = bx.length ? clamp(bx[0].y, 0, 0.99) : 0;
+          const heading = headingFor(n);
+          hits.push({
+            cfi: `${pdfCfi(n, within)}#s${k}`,
+            chapter: heading ? `${heading.label} · p. ${n}` : `Page ${n}`,
+            pre: t.text.slice(Math.max(0, start - 40), start).replace(/\s+/g, ' ').trimStart(),
+            match: t.text.slice(start, end).replace(/\s+/g, ' '),
+            post: t.text.slice(end, end + 40).replace(/\s+/g, ' ').trimEnd(),
+          });
+        }
+        if (hits.length) {
+          total += hits.length;
+          post({ type: 'search-hits', hits });
+          const p = pages[n - 1];
+          p.marks?.remove();
+          p.marks = null;
+          schedule();
+        }
+      }
+    } catch (err) {
+      console.error(err);
+    }
+  }
+  if (run === searchRun) post({ type: 'search-done', total });
+}
+
+function showMarks(p: PageView) {
+  const bx = found.get(p.n);
+  if (!bx || p.marks) return;
+  const marks = document.createElement('div');
+  marks.className = 'marks';
+  for (const b of bx) {
+    const s = document.createElement('span');
+    s.style.left = `${b.x * 100}%`;
+    s.style.top = `${b.y * 100}%`;
+    s.style.width = `${b.w * 100}%`;
+    s.style.height = `${b.h * 100}%`;
+    marks.append(s);
+  }
+  p.el.append(marks);
+  p.marks = marks;
+}
+
+function clearMarks() {
+  found.clear();
+  for (const p of pages) {
+    p.marks?.remove();
+    p.marks = null;
+  }
+}
+
+// ---- opening ----
+
+function applyPrefs(p: ReaderPrefs) {
+  document.documentElement.style.setProperty('--bg', THEME_COLORS[p.theme]?.bg ?? '#fff');
+}
+
+function failure(err: unknown): string {
+  const name = (err as { name?: string })?.name;
+  if (name === 'PasswordException') return 'it’s protected with a password, which the app can’t open.';
+  if (name === 'InvalidPDFException') return 'it isn’t a PDF, or it’s damaged.';
+  return err instanceof Error ? err.message : String(err);
+}
+
+async function open(file: File, cfi: string | undefined, prefs: ReaderPrefs, start?: StartPlace) {
+  applyPrefs(prefs);
+  let doc: PDFDocumentProxy;
+  let first: { width: number; height: number };
+  try {
+    doc = await openPdf(await file.arrayBuffer());
+    first = (await doc.getPage(1)).getViewport({ scale: 1 });
+  } catch (err) {
+    post({ type: 'error', message: failure(err) });
+    return;
+  }
+  pdf = doc;
+  // Every page starts the size of the first; the others' sizes follow (most PDFs' are all the same).
+  pages = Array.from({ length: doc.numPages }, (_, i) => {
+    const el = document.createElement('div');
+    el.className = 'page';
+    el.dataset.n = String(i + 1);
+    const num = document.createElement('span');
+    num.className = 'num';
+    num.textContent = String(i + 1);
+    el.append(num);
+    return { n: i + 1, w: first.width, h: first.height, el, canvas: null, drawnAt: 0, svg: null, strokes: [], inkShown: true, marks: null };
+  });
+  pagesEl.replaceChildren(...pages.map((p) => p.el));
+  lastWidth = scroller.clientWidth;
+  layout();
+
+  const outline = await pdfOutline(doc).catch(() => []);
+  headings = outline.map((h, i) => ({ ...h, href: `pdf:${h.page}#${i}` }));
+  const meta = (await doc.getMetadata().catch(() => null)) as { info?: { Title?: string; Language?: string } } | null;
+  post({
+    type: 'opened',
+    title: meta?.info?.Title?.trim() || file.name.replace(/\.pdf$/i, ''),
+    language: meta?.info?.Language || undefined,
+    toc: headings.map((h) => ({ label: h.label, href: h.href, depth: h.depth, fraction: (h.page - 1) / doc.numPages })),
+    rtl: false,
+  });
+
+  // Where you were (or a quote's or event's page, or progress logged by hand).
+  const at = cfi?.startsWith('pdf:')
+    ? pdfPlace({ cfi, fraction: 0 }, doc.numPages)
+    : start
+      ? pdfPlace({ cfi: '', fraction: start.fraction }, doc.numPages)
+      : { page: 1, within: 0 };
+  goToPage(at.page, at.within, 'anchor');
+  report();
+  shown = true;
+  scroller.focus({ preventScroll: true });
+  void loadSizes(doc);
+}
+
+/** The other pages' sizes, in the background; pages that differ are laid out again. */
+async function loadSizes(doc: PDFDocumentProxy) {
+  let changed = false;
+  for (let n = 2; n <= doc.numPages; n++) {
+    if (doc !== pdf) return;
+    try {
+      const vp = (await doc.getPage(n)).getViewport({ scale: 1 });
+      const p = pages[n - 1];
+      if (Math.abs(vp.width - p.w) > 0.5 || Math.abs(vp.height - p.h) > 0.5) {
+        p.w = vp.width;
+        p.h = vp.height;
+        p.drawnAt = 0;
+        if (p.svg) {
+          p.inkShown = false;
+          ensureSvg(p);
+        }
+        changed = true;
+      }
+    } catch {
+      // Left the size of the first page.
+    }
+    if (changed && (n % 40 === 0 || n === doc.numPages)) {
+      changed = false;
+      relayout();
+    }
+  }
+}
+
+// A new window width (turning the phone, the details beside the book) lays the pages out again
+// at the same place; a new height only shows more or fewer of them.
+let lastWidth = 0;
+new ResizeObserver(() => {
+  if (!pages.length) return;
+  if (scroller.clientWidth !== lastWidth) {
+    lastWidth = scroller.clientWidth;
+    relayout();
+  } else schedule();
+}).observe(scroller);
+
+addEventListener('message', (e: MessageEvent<ToFrame>) => {
+  if (e.source !== parent || e.origin !== location.origin) return;
+  const m = e.data;
+  switch (m.type) {
+    case 'open':
+      void open(m.file, m.cfi, m.prefs, m.start);
+      break;
+    case 'prefs':
+      applyPrefs(m.prefs);
+      break;
+    case 'goto': {
+      if (!pages.length || !m.target.startsWith('pdf:')) break;
+      const hit = m.target.match(/#s(\d+)$/);
+      if (hit) chosen = hitBoxes.get(Number(hit[1])) ?? null;
+      const at = pdfPlace({ cfi: m.target, fraction: 0 }, pages.length);
+      // A search match is shown a third of the way down the screen, with the lines before it.
+      if (hit && at.within > 0) {
+        const i = at.page - 1;
+        setScroll(tops[i] + at.within * heights[i] - scroller.clientHeight / 3, scroller.scrollLeft, 'jump');
+      } else goToPage(at.page, at.within, 'jump');
+      break;
+    }
+    case 'fraction': {
+      if (!pages.length) break;
+      const at = pdfPlace({ cfi: '', fraction: m.fraction }, pages.length);
+      goToPage(at.page, at.within, 'jump');
+      break;
+    }
+    case 'turn':
+      if (pages.length) turn(m.dir === 'left' || m.dir === 'prev' ? -1 : 1);
+      break;
+    case 'search':
+      void search(m.query);
+      break;
+    case 'clear-search':
+      // The search closes: the match you went to stays highlighted (until the next search).
+      searchRun++;
+      clearMarks();
+      if (chosen) {
+        found.set(chosen.page, chosen.boxes);
+        schedule();
+      }
+      break;
+    case 'bookmarks':
+      bookmarks = m.cfis;
+      if (shown) {
+        const reason = moveReason;
+        moveReason = 'anchor';
+        report();
+        moveReason = reason;
+      }
+      break;
+    case 'ink':
+      receiveInk(m.pages);
+      break;
+    case 'ink-mode':
+      tool = m.tool;
+      if (!tool) {
+        cancelStroke();
+        panning = null;
+      }
+      scroller.classList.toggle('writing', !!tool);
+      scroller.classList.toggle('erasing', tool?.tool === 'eraser');
+      break;
+    case 'ink-undo':
+      undo();
+      break;
+    case 'ink-redo':
+      redo();
+      break;
+    case 'zoom':
+      if (pages.length) setZoom(m.zoom);
+      break;
+  }
+});
+
+post({ type: 'ready' });

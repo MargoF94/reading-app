@@ -16,7 +16,7 @@
   import { deviceFiles } from '../lib/deviceFiles.svelte';
   import { needsCover, putCoverInEpubs, withItemCover } from '../lib/fileCovers';
   import { canSendToKindle, kindle, sendToKindle, sentDate, setOnKindle } from '../lib/kindle.svelte';
-  import { isEpub, loggedPlace } from '../lib/reader';
+  import { isEpub, isReadable, loggedPlace } from '../lib/reader';
   import { library } from '../lib/store.svelte';
   import { sync } from '../lib/sync.svelte';
   import { toasts } from '../lib/toast.svelte';
@@ -53,8 +53,8 @@
         // The fic's own cover goes into its EPUBs.
         const covered = await withItemCover(current(), file);
         const rec = { ...(await uploadItemFile(cfg, current(), covered.file)), cover: covered.cover };
-        // Keep EPUBs on this device too, so they open in the reader right away.
-        if (isEpub(rec)) await deviceFiles.keep(rec, covered.file).catch(() => {});
+        // Keep EPUBs and PDFs on this device too, so they open in the reader right away.
+        if (isReadable(rec)) await deviceFiles.keep(rec, covered.file).catch(() => {});
         const fresh = current();
         await library.saveItem({ ...fresh, files: [...(fresh.files ?? []), rec] });
         toasts.show(file === picked ? `Saved “${file.name}” to your repository.` : `Made “${file.name}” from the AO3 page and saved it to your repository.`);
@@ -71,7 +71,7 @@
     if (!cfg && !deviceFiles.has(f)) return;
     busy = { ...busy, [f.id]: 'get' };
     try {
-      const file = isEpub(f) ? await deviceFiles.fetch(cfg, f) : await downloadItemFile(cfg!, f);
+      const file = isReadable(f) ? await deviceFiles.fetch(cfg, f) : await downloadItemFile(cfg!, f);
       ready = { ...ready, [f.id]: { file, url: URL.createObjectURL(file) } };
     } catch (err) {
       toasts.show(err instanceof Error ? err.message : String(err), 'error');
@@ -93,13 +93,17 @@
 
   async function remove(f: StoredFile) {
     const cfg = sync.config;
-    if (!cfg || !confirm(`Delete “${f.name}” from your repository?`)) return;
+    const written = library.inkFor(f.id).size;
+    const also = written ? ` Your handwriting on ${written === 1 ? 'its page' : `${written} of its pages`} goes with it.` : '';
+    if (!cfg || !confirm(`Delete “${f.name}” from your repository?${also}`)) return;
     busy = { ...busy, [f.id]: 'delete' };
     try {
       await deleteItemFile(cfg, current(), f);
       await deviceFiles.forget(f).catch(() => {});
       const fresh = current();
       await library.saveItem({ ...fresh, files: (fresh.files ?? []).filter((x) => x.id !== f.id) });
+      // Its handwriting goes with it.
+      await library.removeInk([...library.inkFor(f.id).values()]);
       toasts.show('File deleted.');
     } catch (err) {
       toasts.show(err instanceof Error ? err.message : String(err), 'error');
@@ -293,7 +297,7 @@
             {/if}
           </div>
           <div class="btns">
-            {#if isEpub(f) && (sync.config || deviceFiles.has(f))}
+            {#if isReadable(f) && (sync.config || deviceFiles.has(f))}
               <a class="btn small primary" href="#/read/{item.id}/{f.id}" aria-label="Read “{f.name}”">
                 {(f.position && f.position.fraction > 0) || loggedPlace(item, library.readings(item.id), f.position) ? 'Continue' : 'Read'}
               </a>
@@ -306,7 +310,7 @@
                 onclick={() => get(f)}
                 aria-label="Save or share “{f.name}”"
               >
-                {busy[f.id] === 'get' ? 'Getting…' : isEpub(f) ? 'Save…' : 'Download'}
+                {busy[f.id] === 'get' ? 'Getting…' : isReadable(f) ? 'Save…' : 'Download'}
               </button>
             {/if}
             <button

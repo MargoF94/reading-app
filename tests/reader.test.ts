@@ -175,10 +175,14 @@ describe('which file to read', () => {
   });
   const item = (files: StoredFile[]) => ({ id: 'b', files }) as unknown as Item;
 
-  it('picks the EPUB read most recently, ignoring other files', () => {
-    expect(readableFile(item([f('p', 'x.pdf')]))).toBeUndefined();
+  it('picks the EPUB or PDF read most recently, ignoring other files', () => {
+    expect(readableFile(item([f('z', 'x.cbz')]))).toBeUndefined();
+    expect(readableFile(item([f('p', 'x.pdf')]))?.id).toBe('p');
     expect(readableFile(item([f('a', 'a.epub'), f('b', 'b.epub')]))?.id).toBe('a');
     expect(readableFile(item([f('a', 'a.epub', '2026-10-01'), f('b', 'b.EPUB', '2026-10-05')]))?.id).toBe('b');
+    // Neither read yet: the EPUB first; else whichever was read last.
+    expect(readableFile(item([f('p', 'x.pdf'), f('a', 'a.epub')]))?.id).toBe('a');
+    expect(readableFile(item([f('a', 'a.epub', '2026-10-01'), f('p', 'x.pdf', '2026-10-05')]))?.id).toBe('p');
   });
 });
 

@@ -1,8 +1,9 @@
 // The in-app EPUB reader: display settings, the styles they put into the book,
 // the messages exchanged with the reader frame, and how reading updates progress.
 import { activeReading, entryLabel, entryPercent, latestEntry, unitTotal } from './reading';
-import type { Item, ProgressEntry, Reading, ReaderPosition, StoredFile } from './types';
+import type { InkStroke, Item, ProgressEntry, Reading, ReaderPosition, StoredFile } from './types';
 import { newId, toDateString } from './util';
+import { isPdf } from './pdf';
 
 export type ReaderTheme = 'white' | 'light' | 'sepia' | 'dark';
 /** literata: bundled, close to Kindle's Bookerly; custom: a font file loaded on this device. */
@@ -194,6 +195,20 @@ export interface StartPlace {
   chapters?: number;
 }
 
+/** The pen, marker or eraser in use while writing on a PDF's pages. */
+export interface InkTool {
+  tool: 'pen' | 'marker' | 'eraser';
+  color: string;
+  /** Width, as a fraction of the page's width. */
+  size: number;
+}
+
+/** Handwriting on one page, sent between the reader and the PDF's frame. */
+export interface InkPageStrokes {
+  page: number;
+  strokes: InkStroke[];
+}
+
 export type ToFrame =
   | { type: 'open'; file: File; cfi?: string; start?: StartPlace; prefs: ReaderPrefs }
   | { type: 'prefs'; prefs: ReaderPrefs }
@@ -209,7 +224,16 @@ export type ToFrame =
   | { type: 'annotations'; cfis: string[] }
   /** Saved words from this book, highlighted mint green wherever they appear. */
   | { type: 'words'; words: string[] }
-  | { type: 'bookmarks'; cfis: string[] };
+  | { type: 'bookmarks'; cfis: string[] }
+  // PDFs only:
+  /** Handwriting on these pages, as saved (from this device or another). */
+  | { type: 'ink'; pages: InkPageStrokes[] }
+  /** Writing on the pages with this tool, or reading (null). */
+  | { type: 'ink-mode'; tool: InkTool | null }
+  | { type: 'ink-undo' }
+  | { type: 'ink-redo' }
+  /** 1 = the page fits the width (up to a comfortable size). */
+  | { type: 'zoom'; zoom: number };
 
 export type FromFrame =
   | { type: 'ready' }
@@ -244,7 +268,12 @@ export type FromFrame =
   | { type: 'search-done'; total: number }
   /** Text selected in the book (empty when the selection goes away). */
   | { type: 'selection'; text: string; cfi?: string; sentence?: string }
-  | { type: 'error'; message: string };
+  | { type: 'error'; message: string }
+  // PDFs only:
+  /** A page's handwriting changed (a stroke written or erased, undone or redone). */
+  | { type: 'ink-page'; page: number; strokes: InkStroke[] }
+  | { type: 'ink-history'; undo: boolean; redo: boolean }
+  | { type: 'zoom'; zoom: number };
 
 // ---- selected text ----
 
@@ -288,10 +317,15 @@ export function quoteLocation(chapter: string | undefined, fraction: number): st
 export const isEpub = (f: Pick<StoredFile, 'name' | 'type'>): boolean =>
   /\.epub$/i.test(f.name) || f.type === 'application/epub+zip';
 
-/** The EPUB to open from the book page: the one read most recently, else the first. */
+/** Files the app's reader opens: EPUBs and PDFs. */
+export const isReadable = (f: Pick<StoredFile, 'name' | 'type'>): boolean => isEpub(f) || isPdf(f);
+
+/** The file to open from the book page: the one read most recently, else the first EPUB, else the first PDF. */
 export function readableFile(item: Item): StoredFile | undefined {
-  const epubs = (item.files ?? []).filter(isEpub);
-  return [...epubs].sort((a, b) => (b.position?.at ?? '').localeCompare(a.position?.at ?? ''))[0];
+  const files = (item.files ?? []).filter(isReadable);
+  return [...files].sort(
+    (a, b) => (b.position?.at ?? '').localeCompare(a.position?.at ?? '') || Number(isPdf(a)) - Number(isPdf(b)),
+  )[0];
 }
 
 export const percentOf = (fraction: number): number =>

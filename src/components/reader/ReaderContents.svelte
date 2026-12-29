@@ -6,6 +6,8 @@
   // The book's chapters, your bookmarks and quotes in it, and search inside the book.
   let {
     initialTab = 'chapters',
+    pdf = false,
+    pages,
     toc,
     current,
     bookmarks,
@@ -19,6 +21,9 @@
     onclose,
   }: {
     initialTab?: 'chapters' | 'quotes' | 'search';
+    /** A PDF: its pages to go to, and no quotes (they're saved from selected text). */
+    pdf?: boolean;
+    pages?: number;
     toc: TocEntry[];
     current?: string;
     bookmarks: ReaderBookmark[];
@@ -35,13 +40,21 @@
   // svelte-ignore state_referenced_locally
   type Tab = 'chapters' | 'bookmarks' | 'quotes' | 'search';
   // svelte-ignore state_referenced_locally
-  let tab = $state<Tab>(initialTab === 'quotes' ? 'quotes' : searched ? 'search' : initialTab);
-  const TABS: [Tab, string][] = [
-    ['chapters', 'Chapters'],
-    ['bookmarks', 'Bookmarks'],
-    ['quotes', 'Quotes'],
-    ['search', 'Search'],
-  ];
+  let tab = $state<Tab>(initialTab === 'quotes' ? (pdf ? 'chapters' : 'quotes') : searched ? 'search' : initialTab);
+  // svelte-ignore state_referenced_locally
+  const TABS: [Tab, string][] = (
+    [
+      ['chapters', pdf ? 'Pages' : 'Chapters'],
+      ['bookmarks', 'Bookmarks'],
+      ['quotes', 'Quotes'],
+      ['search', 'Search'],
+    ] as [Tab, string][]
+  ).filter(([t]) => !(pdf && t === 'quotes'));
+  let pageNumber = $state<number | null>(null);
+  function goToPage(e: Event) {
+    e.preventDefault();
+    if (pageNumber && pages) ongo(`pdf:${Math.min(Math.max(1, Math.round(pageNumber)), pages)}`);
+  }
   const date = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
   // svelte-ignore state_referenced_locally
   let query = $state(searched);
@@ -69,6 +82,13 @@
   </div>
 
   {#if tab === 'chapters'}
+    {#if pdf && pages}
+      <form class="search goto" onsubmit={goToPage}>
+        <label for="go-page">Go to page</label>
+        <input id="go-page" type="number" inputmode="numeric" min="1" max={pages} placeholder="1–{pages}" bind:value={pageNumber} />
+        <button type="submit" class="btn" disabled={!pageNumber}>Go</button>
+      </form>
+    {/if}
     {#if toc.length}
       <ol class="toc" bind:this={list}>
         {#each toc as t, i (i)}
@@ -87,7 +107,7 @@
         {/each}
       </ol>
     {:else}
-      <p class="small muted">This book has no table of contents.</p>
+      <p class="small muted">{pdf ? 'This PDF has no contents of its own.' : 'This book has no table of contents.'}</p>
     {/if}
   {:else if tab === 'bookmarks'}
     {#if bookmarks.length}
@@ -154,6 +174,20 @@
 </div>
 
 <style>
+  .goto {
+    align-items: center;
+  }
+
+  .goto label {
+    white-space: nowrap;
+    font-size: 0.9rem;
+  }
+
+  .goto input {
+    width: 6.5rem;
+    flex: 0 1 auto;
+  }
+
   .sheet {
     position: absolute;
     left: 0;

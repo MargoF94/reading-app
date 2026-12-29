@@ -498,6 +498,30 @@ export interface KindleSettings {
   workflow: number;
 }
 
+/**
+ * Handwriting on one page of a PDF (lib/ink.ts): its strokes, in page-relative coordinates, so
+ * they sit in the same place at any size. One record per page you've written on.
+ */
+export interface InkPage extends BaseRecord {
+  itemId: string;
+  fileId: string;
+  /** The page, counted from 1. */
+  page: number;
+  strokes: InkStroke[];
+}
+
+export interface InkStroke {
+  /** A pen, or a marker (highlighter, drawn see-through). */
+  tool: 'pen' | 'marker';
+  color: string; // #rrggbb
+  /** Width, as a fraction of the page's width. */
+  size: number;
+  /** The points, packed (lib/ink.ts): across and down the page (0–1) and pen pressure. */
+  points: string;
+  /** Drawn with a pen that reports pressure (else pressure is simulated from speed). */
+  pressure?: boolean;
+}
+
 /** Collections synced as arrays in library.json. */
 export interface Collections {
   items: Item[];
@@ -517,6 +541,7 @@ export interface Collections {
   characters: Character[];
   places: Place[];
   timelines: Timeline[];
+  ink: InkPage[];
 }
 
 export type CollectionName = keyof Collections;
@@ -539,12 +564,13 @@ export const COLLECTION_NAMES: CollectionName[] = [
   'characters',
   'places',
   'timelines',
+  'ink',
 ];
 
 /** Shape of library.json. */
 export interface LibraryFile extends Collections {
   app: 'reading-app';
-  /** 2 added `vocabulary`, 3 `schedule`, 4 `quotes`, 5 `readingTime`, 6 `characters`, 7 the `manga` type, 8 `places`, 9 `timelines`; older app versions refuse newer files instead of dropping data. */
-  schema: 9;
+  /** 2 added `vocabulary`, 3 `schedule`, 4 `quotes`, 5 `readingTime`, 6 `characters`, 7 the `manga` type, 8 `places`, 9 `timelines`, 10 `ink`; older app versions refuse newer files instead of dropping data. */
+  schema: 10;
   savedAt: string;
 }
